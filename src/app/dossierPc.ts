@@ -7,6 +7,16 @@ export type Dossier = FileSystemDirectoryHandle & {
   requestPermission(d: { mode: 'readwrite' }): Promise<PermissionState>;
 };
 
+/** Le dossier mémorisé n'existe plus (déplacé, renommé, supprimé, Drive pas monté) : le joueur doit le choisir à nouveau. */
+export class DossierIntrouvable extends Error {
+  constructor() {
+    super('Le dossier du Drive est introuvable (déplacé, renommé, supprimé ou Drive pas encore monté). Choisis-le à nouveau, ou continue sans le Drive.');
+    this.name = 'DossierIntrouvable';
+  }
+}
+
+const estIntrouvable = (e: unknown): boolean => e instanceof DOMException && e.name === 'NotFoundError';
+
 const BASE = 'wm-synchro-pc';
 const MAGASIN = 'kv';
 const CLE = 'dossier';
@@ -70,26 +80,41 @@ export async function autorisation(dossier: Dossier, demander: boolean): Promise
 /** Fichiers `wm-sync-<pc>.json` du dossier (les autres fichiers, temporaires ou copies de conflit, sont ignorés). */
 export async function listerFichiersPc(dossier: Dossier): Promise<FichierPc[]> {
   const fichiers: FichierPc[] = [];
-  const entrees = (dossier as unknown as { values(): AsyncIterable<FileSystemHandle> }).values();
-  for await (const e of entrees) {
-    const nom = nomPcDeFichier(e.name);
-    if (e.kind !== 'file' || nom === null) continue;
-    const fichier = await (e as FileSystemFileHandle).getFile();
-    // Un fichier trop gros n'est pas lu : la fusion le signale.
-    fichiers.push({ nom, texte: fichier.size > TAILLE_MAX_FICHIER_PC ? FICHIER_TROP_GROS : await fichier.text() });
+  try {
+    const entrees = (dossier as unknown as { values(): AsyncIterable<FileSystemHandle> }).values();
+    for await (const e of entrees) {
+      const nom = nomPcDeFichier(e.name);
+      if (e.kind !== 'file' || nom === null) continue;
+      try {
+        const fichier = await (e as FileSystemFileHandle).getFile();
+        // Un fichier trop gros n'est pas lu : la fusion le signale.
+        fichiers.push({ nom, texte: fichier.size > TAILLE_MAX_FICHIER_PC ? FICHIER_TROP_GROS : await fichier.text() });
+      } catch (err) {
+        // Fichier disparu entre le listage et la lecture (Drive remplace ou renomme ses fichiers temporaires) : ignoré, relu au prochain cycle.
+        if (!estIntrouvable(err)) throw err;
+      }
+    }
+  } catch (e) {
+    if (estIntrouvable(e)) throw new DossierIntrouvable();
+    throw e;
   }
   return fichiers;
 }
 
 /** Remplace le fichier de ce PC. `createWritable` écrit dans un fichier temporaire et ne remplace l'original qu'à la fermeture. */
 export async function ecrireFichierPc(dossier: Dossier, nomPc: string, texte: string): Promise<void> {
-  const poignee = await dossier.getFileHandle(nomFichierPc(nomPc), { create: true });
-  const flux = await poignee.createWritable();
   try {
-    await flux.write(texte);
-    await flux.close();
+    const poignee = await dossier.getFileHandle(nomFichierPc(nomPc), { create: true });
+    const flux = await poignee.createWritable();
+    try {
+      await flux.write(texte);
+      await flux.close();
+    } catch (e) {
+      await flux.abort().catch(() => undefined);
+      throw e;
+    }
   } catch (e) {
-    await flux.abort().catch(() => undefined);
+    if (estIntrouvable(e)) throw new DossierIntrouvable();
     throw e;
   }
 }

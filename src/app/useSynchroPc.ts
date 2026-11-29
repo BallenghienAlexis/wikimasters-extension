@@ -16,7 +16,7 @@ import {
 import { PC_PRIORITAIRE_INITIAL } from '../config/synchro';
 import type { Donnees } from '../lib/sauvegarde';
 import { aDesSaisies, empreinte, empreinteEdition, fusionnerFichiersPc, genererNomPc, instantane, INTERVALLE_ECRITURE_MS, INTERVALLE_LECTURE_MS, nomPcValide, sourceParDefaut, sourcesDisponibles, type FichierIgnore, type SourcePc } from '../lib/synchroPc';
-import { autorisation, chargerDossier, choisirDossier, ecrireFichierPc, listerFichiersPc, oublierDossier, supprimerFichierPc, synchroPcDisponible, type Dossier } from './dossierPc';
+import { autorisation, chargerDossier, choisirDossier, DossierIntrouvable, ecrireFichierPc, listerFichiersPc, oublierDossier, supprimerFichierPc, synchroPcDisponible, type Dossier } from './dossierPc';
 
 export type EtatSynchroPc = 'indisponible' | 'sans-dossier' | 'autorisation' | 'actif' | 'erreur';
 
@@ -32,6 +32,8 @@ export interface Demarrage {
   /** PC choisi comme source (`null` : ne rien reprendre, garder l'état de ce PC). */
   choisie: string | null;
   message: string | null;
+  /** Vrai quand l'erreur vient du dossier lui-même (introuvable) : la fenêtre propose d'en choisir un autre ou de continuer sans le Drive. */
+  dossierPerdu: boolean;
 }
 
 export interface SynchroPc {
@@ -41,6 +43,10 @@ export interface SynchroPc {
   passerSite: () => Promise<void>;
   relancerSite: () => Promise<void>;
   reessayerDemarrage: () => Promise<void>;
+  /** Choisit un autre dossier (clic du joueur) puis relance le démarrage. */
+  changerDossierDemarrage: () => Promise<void>;
+  /** Passe le Drive : lecture du site puis fin du démarrage sans sauvegarde dans le Drive. */
+  continuerSansDrive: () => Promise<void>;
   /** Vrai tant que le démarrage obligatoire n'est pas terminé (la fenêtre de démarrage peut alors demander l'autorisation du dossier). */
   demarrageEnCours: boolean;
   /** Avancement lisible de la lecture du site pendant l'étape 2 (null tant que rien n'est lu). */
@@ -110,14 +116,14 @@ export function useSynchroPc(prete: boolean, onFusionnee: (donnees: Donnees) => 
   const [vue, setVue] = useState({ etat: (synchroPcDisponible() ? 'sans-dossier' : 'indisponible') as EtatSynchroPc, nomDossier: null as string | null, derniereLecture: null as string | null, pcVus: [] as string[], ignores: [] as FichierIgnore[], erreur: null as string | null });
   const [nomPc, setNomPc] = useState(memoire.current.nomPc);
   const [dernierEnvoi, setDernierEnvoi] = useState<string | null>(null);
-  const [demarrage, setDemarrage] = useState<Demarrage>({ etape: 'inactif', sources: [], choisie: null, message: null });
+  const [demarrage, setDemarrage] = useState<Demarrage>({ etape: 'inactif', sources: [], choisie: null, message: null, dossierPerdu: false });
   const demarrageLance = useRef(false);
   const [demarrageEnCours, setDemarrageEnCours] = useState(false);
   const [progressionSite, setProgressionSite] = useState<string | null>(null);
   const etapeRef = useRef<EtapeDemarrage>('inactif');
   const changerEtape = (e: Partial<Demarrage> & Pick<Demarrage, 'etape'>): void => {
     etapeRef.current = e.etape;
-    setDemarrage((v) => ({ ...v, message: null, ...e }));
+    setDemarrage((v) => ({ ...v, message: null, dossierPerdu: false, ...e }));
   };
 
 
@@ -135,7 +141,7 @@ export function useSynchroPc(prete: boolean, onFusionnee: (donnees: Donnees) => 
       changerEtape({ etape: 'choix', sources, choisie: sourceParDefaut(sources, memoire.current.prioriteInitialeFaite ? null : PC_PRIORITAIRE_INITIAL) });
     } catch (e) {
       demarrageLance.current = false;
-      changerEtape({ etape: 'erreur', message: e instanceof Error ? e.message : 'Lecture du dossier impossible.' });
+      changerEtape({ etape: 'erreur', message: e instanceof Error ? e.message : 'Lecture du dossier impossible.', dossierPerdu: e instanceof DossierIntrouvable });
     }
   };
 
@@ -173,7 +179,7 @@ export function useSynchroPc(prete: boolean, onFusionnee: (donnees: Donnees) => 
       derniereLectureMs.current = 0;
       changerEtape({ etape: 'termine' });
     } catch (e) {
-      changerEtape({ etape: 'erreur', message: e instanceof Error ? `Sauvegarde dans le Drive impossible : ${e.message}` : 'Sauvegarde dans le Drive impossible.' });
+      changerEtape({ etape: 'erreur', message: e instanceof DossierIntrouvable ? e.message : e instanceof Error ? `Sauvegarde dans le Drive impossible : ${e.message}` : 'Sauvegarde dans le Drive impossible.', dossierPerdu: e instanceof DossierIntrouvable });
     }
   };
 
@@ -200,7 +206,7 @@ export function useSynchroPc(prete: boolean, onFusionnee: (donnees: Donnees) => 
       await lancerEtapeSite();
     } catch (e) {
       const bail = e instanceof ErreurImportSynchroEnCours;
-      changerEtape({ etape: 'erreur', message: bail ? 'Une synchro du site est en cours : attends sa fin, puis réessaie.' : e instanceof Error ? e.message : 'Reprise du dossier impossible.' });
+      changerEtape({ etape: 'erreur', message: bail ? 'Une synchro du site est en cours : attends sa fin, puis réessaie.' : e instanceof Error ? e.message : 'Reprise du dossier impossible.', dossierPerdu: e instanceof DossierIntrouvable });
     }
   };
 
@@ -403,5 +409,29 @@ export function useSynchroPc(prete: boolean, onFusionnee: (donnees: Donnees) => 
     await cycle();
   };
 
-  return { demarrage, choisirSource, continuerDemarrage, passerSite, relancerSite, reessayerDemarrage, demarrageEnCours, progressionSite, etat: vue.etat, dossier: vue.nomDossier, nomPc, dernierEnvoi, derniereLecture: vue.derniereLecture, pcVus: vue.pcVus, ignores: vue.ignores, erreur: vue.erreur, choisir, autoriser, renommer, desactiver, maintenant };
+  const changerDossierDemarrage = async (): Promise<void> => {
+    const { dossier: d, erreurMemoire } = await choisirDossier().catch(() => ({ dossier: null, erreurMemoire: null }));
+    if (!d) return;
+    dossier.current = d;
+    avertissement.current = erreurMemoire ? `Dossier choisi, mais Chrome ne l’a pas mémorisé (${erreurMemoire}).` : null;
+    setVue((v) => ({ ...v, nomDossier: d.name, etat: 'actif', erreur: avertissement.current }));
+    await autorisation(d, true).catch(() => undefined);
+    demarrageLance.current = false;
+    changerEtape({ etape: 'lecture' });
+    await cycle();
+  };
+  /** Le dossier reste inutilisable : lecture du site puis fin du démarrage, sans écrire dans le Drive (rien d'autre n'est contourné). */
+  const continuerSansDrive = async (): Promise<void> => {
+    if (etapeRef.current !== 'erreur') return;
+    try {
+      memoire.current.actif = true;
+      ecrireMemoire(memoire.current);
+      if (debutSite.current === 0) await lancerEtapeSite();
+      else await enregistrerPhaseDemarrage('pret').then(() => changerEtape({ etape: 'termine' }));
+    } catch (e) {
+      changerEtape({ etape: 'erreur', message: e instanceof Error ? e.message : 'Impossible de continuer sans le Drive.' });
+    }
+  };
+
+  return { demarrage, changerDossierDemarrage, continuerSansDrive, choisirSource, continuerDemarrage, passerSite, relancerSite, reessayerDemarrage, demarrageEnCours, progressionSite, etat: vue.etat, dossier: vue.nomDossier, nomPc, dernierEnvoi, derniereLecture: vue.derniereLecture, pcVus: vue.pcVus, ignores: vue.ignores, erreur: vue.erreur, choisir, autoriser, renommer, desactiver, maintenant };
 }

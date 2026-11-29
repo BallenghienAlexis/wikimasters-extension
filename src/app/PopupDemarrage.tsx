@@ -138,6 +138,16 @@ const PopupDemarrage: React.FC<{ synchroPc: SynchroPc }> = ({ synchroPc }) => {
             <button type="button" className={`${BOUTON} mt-2 border-paper bg-ink text-paper hover:bg-line`} onClick={() => void synchroPc.reessayerDemarrage()}>
               Réessayer
             </button>
+            {demarrage.dossierPerdu && (
+              <div className="mt-2 flex flex-col gap-2 md:flex-row">
+                <button type="button" className={`${BOUTON} border-paper bg-ink text-paper hover:bg-line`} onClick={() => void synchroPc.changerDossierDemarrage()}>
+                  Choisir un autre dossier
+                </button>
+                <button type="button" className={`${BOUTON} border-line bg-ink text-muted hover:bg-line`} onClick={() => void synchroPc.continuerSansDrive()}>
+                  Continuer sans le Drive
+                </button>
+              </div>
+            )}
           </div>
         )}
       </div>
