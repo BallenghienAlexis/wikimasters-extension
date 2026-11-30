@@ -87,6 +87,7 @@ describe('analyserPage', () => {
         quantite: 2,
         favori: true,
         etiquettesSite: ['Thème · Chats'],
+        image: null,
       },
     ]);
   });
@@ -138,7 +139,7 @@ describe('analyserPage', () => {
     expect(texte).not.toContain('secret-utilisateur');
     expect(texte).not.toContain('u-fictif');
     expect(Object.keys(r!.cartes[0]!).sort()).toEqual(
-      ['cardId', 'etiquettesSite', 'favori', 'id', 'idsSite', 'quantite', 'rarete', 'titre'].sort(),
+      ['cardId', 'etiquettesSite', 'favori', 'id', 'idsSite', 'image', 'quantite', 'rarete', 'titre'].sort(),
     );
   });
 });

@@ -212,6 +212,7 @@ const identique = (locale: Carte | undefined, lue: CarteLue): boolean =>
   locale !== undefined &&
   locale.quantite === lue.quantite &&
   locale.favori === lue.favori &&
+  (locale.image ?? null) === lue.image &&
   memeEnsemble(locale.idsSite, lue.idsSite) &&
   memeEnsemble(locale.etiquettesSite, lue.etiquettesSite);
 
@@ -223,6 +224,7 @@ function nouvelleCarte(lue: CarteLue): Carte {
     description: '',
     quantite: lue.quantite,
     url: null,
+    ...(lue.image ? { image: lue.image } : {}),
     favori: lue.favori,
     idsSite: lue.idsSite,
     etiquettesSite: lue.etiquettesSite,
@@ -648,7 +650,7 @@ export async function synchroniser(deps: DependancesSynchro): Promise<ResultatSy
         }
         exemplairesGagnes += c.quantite - locale.quantite;
         // Faits du site seulement : l’édition locale (dont `decidePar`) n’est jamais touchée.
-        parId.set(c.id, { ...locale, quantite: c.quantite, favori: c.favori, idsSite: c.idsSite, etiquettesSite: c.etiquettesSite });
+        parId.set(c.id, { ...locale, ...(c.image ? { image: c.image } : {}), quantite: c.quantite, favori: c.favori, idsSite: c.idsSite, etiquettesSite: c.etiquettesSite });
       }
       await deps.enregistrer(instantane(), etat);
       deps.mesurer?.('lecture', horloge.now() - debutPage);

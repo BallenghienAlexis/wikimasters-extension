@@ -31,6 +31,29 @@ const Etiquette: React.FC<{ texte: string }> = ({ texte }) => (
   <span className="block text-sm text-muted min-[600px]:hidden">{texte}</span>
 );
 
+/**
+ * Visuel de la carte en fond fondu à droite de la cellule du titre : léger (chargement paresseux, seulement quand la ligne
+ * approche de l’écran), décoratif (`alt` vide), estompé vers la gauche pour garder le texte lisible. Sans image ou en cas
+ * d’échec de chargement, rien ne s’affiche.
+ */
+const ImageFondue: React.FC<{ image: string | null }> = ({ image }) => {
+  const [echec, setEchec] = useState(false);
+  if (!image || echec) return null;
+  return (
+    <img
+      src={image}
+      alt=""
+      loading="lazy"
+      decoding="async"
+      referrerPolicy="no-referrer"
+      draggable={false}
+      onError={() => setEchec(true)}
+      data-testid="image-carte"
+      className="pointer-events-none absolute inset-y-0 right-0 h-full w-2/5 max-w-40 object-cover object-top opacity-35 [mask-image:linear-gradient(to_left,black_20%,transparent)]"
+    />
+  );
+};
+
 const CELLULE = 'block px-3 py-1 min-[600px]:table-cell min-[600px]:align-top min-[600px]:py-3';
 
 /** Ligne éditable du tableau de la Collection (T-308) : `tr` empilée sous 600 px. */
@@ -69,15 +92,16 @@ const CarteLigne: React.FC<Props> = ({ carte, onEdition: onEditionCarte, refLign
       ref={refLigne}
       className="block border-b border-line py-2 hover:bg-(--surface-survol) min-[600px]:table-row min-[600px]:py-0"
     >
-      <td className={`${CELLULE} min-w-0 break-words`}>
-        <p className="font-medium break-words">
+      <td className={`${CELLULE} relative min-w-0 overflow-hidden break-words`}>
+        <ImageFondue image={carte.image ?? null} />
+        <p className="relative font-medium break-words">
           {carte.url ? (
             <a className="underline" href={carte.url} target="_blank" rel="noreferrer noopener">{carte.titre}</a>
           ) : (
             carte.titre
           )}
         </p>
-        <p className="text-sm text-muted break-words">
+        <p className="relative text-sm text-muted break-words">
           {tags.poses.length > 0 ? tags.poses.join(', ') : tags.aPoser.join(', ') || 'Sans thème fiable'}
           {tags.poses.length > 0 && tags.aPoser.length > 0 ? ` · Prévu, pas encore posé sur le site : ${tags.aPoser.join(', ')}` : ''}
           {tags.poses.length === 0 && tags.aPoser.length > 0 ? ' · Prévus, pas encore posés' : ''}
@@ -87,12 +111,12 @@ const CarteLigne: React.FC<Props> = ({ carte, onEdition: onEditionCarte, refLign
           {carte.themesChoisis ? ' · Thèmes choisis par vous' : ''}
         </p>
         {verdict && (
-          <p className="text-sm break-words" data-testid="verdict-ligne">
+          <p className="relative text-sm break-words" data-testid="verdict-ligne">
             {verdict}
             {verdict.startsWith('Défausse proposée') || verdict.startsWith('Enchère proposée') ? ' · à cocher dans l’onglet Lots (« Pré-cocher »), puis « Lancer »' : ''}
           </p>
         )}
-        <button type="button" className={`${CLASSE_PETIT_BOUTON} mt-1`} onClick={() => setThemesOuverts(true)} aria-label={`Modifier les thèmes de ${carte.titre}`}>
+        <button type="button" className={`${CLASSE_PETIT_BOUTON} relative mt-1`} onClick={() => setThemesOuverts(true)} aria-label={`Modifier les thèmes de ${carte.titre}`}>
           Modifier les thèmes
         </button>
         {themesOuverts && (

@@ -1,4 +1,4 @@
-import { estObjet } from './valider';
+import { adresseImage, estObjet } from './valider';
 import { filtrerThemesChoisis, formatThemesChoisisValide } from './themesChoisis';
 // Modèle de la collection et logique pure, sans dépendance à chrome.*.
 
@@ -19,6 +19,8 @@ export interface Carte {
   description: string;
   quantite: number;
   url: string | null;
+  // Visuel de la carte (https), relu à chaque synchro du site ; absent = pas d’image connue. Jamais dans la sauvegarde.
+  image?: string | null;
   // Sur le site, un favori est verrouillé : ni défausse, ni vente, ni échange.
   favori: boolean;
   // Choix manuel du joueur (étoile de la Collection, Alexis 2026-11-17) : il prime sur toute règle, dans les deux sens.
@@ -83,7 +85,7 @@ function analyserCarte(brut: unknown, rang: number): CarteLue | string {
   const position = `Carte n° ${rang + 1}`;
   if (!estObjet(brut)) return `${position} : format invalide.`;
 
-  const { id, titre, rarete, description, quantite, url, favori, prixCible, note, ami, valeurMarchande, idsSite, etiquettesSite, choixFavori, themesChoisis } = brut;
+  const { id, titre, rarete, description, quantite, url, favori, prixCible, note, ami, valeurMarchande, idsSite, etiquettesSite, choixFavori, themesChoisis, image } = brut;
   if (typeof id !== 'string' || id.trim() === '') return `${position} : identifiant manquant.`;
   if (typeof titre !== 'string' || titre.trim() === '') return `${position} : titre manquant.`;
   if (titre.length > MAX_TITRE) return `${position} : titre trop long.`;
@@ -96,6 +98,7 @@ function analyserCarte(brut: unknown, rang: number): CarteLue | string {
   if (url !== undefined && url !== null && !(typeof url === 'string' && URL.canParse(url) && new URL(url).protocol === 'https:')) {
     return `${position} : seul un lien https:// est accepté.`;
   }
+  if (image !== undefined && image !== null && typeof image !== 'string') return `${position} : image invalide.`;
   if (favori !== undefined && typeof favori !== 'boolean') return `${position} : favori invalide.`;
   if (choixFavori !== undefined && choixFavori !== null && typeof choixFavori !== 'boolean') return `${position} : choix de favori invalide.`;
   if (themesChoisis !== undefined && themesChoisis !== null && !formatThemesChoisisValide(themesChoisis)) return `${position} : thèmes choisis invalides.`;
@@ -123,6 +126,9 @@ function analyserCarte(brut: unknown, rang: number): CarteLue | string {
     quantite: (quantite as number | undefined) ?? 1,
     url: (url as string | null | undefined) ?? null,
   };
+  // Une adresse stockée illisible (ou non https) est ignorée au lieu de rendre la collection illisible.
+  const adresse = adresseImage(image);
+  if (adresse) carte.image = adresse;
   if (favori !== undefined) carte.favori = favori as boolean;
   if (choixFavori !== undefined) carte.choixFavori = choixFavori as boolean | null;
   if (themesChoisis !== undefined && themesChoisis !== null) {
@@ -219,6 +225,7 @@ export function fusionnerCartesLues(collection: Collection, lues: CarteLueSite[]
       description: meilleureDescription(existante?.description ?? '', lue.description),
       // Une lecture du site ne connaît pas l'URL : elle n'efface pas celle déjà connue.
       url: lue.url ?? existante?.url ?? null,
+      ...(lue.image ?? existante?.image ? { image: lue.image ?? existante?.image } : {}),
     });
   }
   return { version: VERSION_SCHEMA, cartes: [...parId.values()] };

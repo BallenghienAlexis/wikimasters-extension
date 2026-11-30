@@ -1,7 +1,7 @@
 // Validation et conversion des réponses de l'API du site (lecture seule).
 // Fonctions pures : ni chrome.*, ni fetch. Liste blanche des champs : rien n'est copié hors de celle-ci.
 import { RARETES, identifiantCarte } from './lecteur';
-import { estEntier, estObjet } from './valider';
+import { adresseImage, estEntier, estObjet } from './valider';
 
 const MAX_TEXTE = 300;
 const MAX_ID = 200;
@@ -32,6 +32,8 @@ export interface CarteLue {
   quantite: number;
   favori: boolean;
   etiquettesSite: string[];
+  /** Visuel de la carte (`card.image_url`, https seulement) ; null si absent, masqué par le site (`hide_image`) ou illisible. */
+  image: string | null;
 }
 
 export interface PageLue {
@@ -100,6 +102,7 @@ function convertirExemplaire(brut: unknown): CarteLue | null {
     quantite: brut.count as number,
     favori: brut.starred,
     etiquettesSite,
+    image: carte.hide_image === true ? null : adresseImage(carte.image_url),
   };
 }
 
@@ -137,6 +140,7 @@ export function analyserPage(json: unknown): PageLue | null {
     for (const id of lue.idsSite) if (!existante.idsSite.includes(id)) existante.idsSite.push(id);
     for (const nom of lue.etiquettesSite) if (!existante.etiquettesSite.includes(nom)) existante.etiquettesSite.push(nom);
     existante.quantite += lue.quantite;
+    existante.image = existante.image ?? lue.image;
     existante.favori = existante.favori || lue.favori;
   }
   return { cartes: [...parId.values()], ignorees, fin: false, lignes: json.collection.length, recentDabord: dateDecroissante(json.collection) };
