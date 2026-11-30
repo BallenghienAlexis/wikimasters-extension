@@ -10,6 +10,7 @@ import {
 import { themesPrincipaux } from '../lib/themes';
 import { tagsDeCarte } from '../lib/tagsCarte';
 import EditeurThemes from './EditeurThemes';
+import { imageAnonyme } from '../lib/imageCarte';
 
 const CLASSE_CHAMP = 'min-h-11 w-full rounded border border-line bg-ink px-3';
 const CLASSE_PETIT_BOUTON = 'inline-flex min-h-11 cursor-pointer items-center rounded border border-line bg-ink-2 px-3 text-sm';
@@ -32,25 +33,28 @@ const Etiquette: React.FC<{ texte: string }> = ({ texte }) => (
 );
 
 /**
- * Visuel de la carte en fond fondu à droite de la cellule du titre : léger (chargement paresseux, seulement quand la ligne
- * approche de l’écran), décoratif (`alt` vide), estompé vers la gauche pour garder le texte lisible. Sans image ou en cas
- * d’échec de chargement, rien ne s’affiche.
+ * Visuel de la carte, en fondu dans une gouttière réservée à droite de la cellule du titre (Alexis, 2026-11-30) : aucun
+ * texte ne passe dessus (contraste inchangé), chargement paresseux (seules les lignes proches de l’écran), décoratif
+ * (`alt` vide, masqué aux lecteurs d’écran). Sans image ou après un échec de chargement, rien ne s’affiche.
  */
-const ImageFondue: React.FC<{ image: string | null }> = ({ image }) => {
+const ImageFondue: React.FC<{ image: string }> = ({ image }) => {
   const [echec, setEchec] = useState(false);
-  if (!image || echec) return null;
+  if (echec) return null;
   return (
-    <img
-      src={image}
-      alt=""
-      loading="lazy"
-      decoding="async"
-      referrerPolicy="no-referrer"
-      draggable={false}
-      onError={() => setEchec(true)}
-      data-testid="image-carte"
-      className="pointer-events-none absolute inset-y-0 right-0 h-full w-2/5 max-w-40 object-cover object-top opacity-35 [mask-image:linear-gradient(to_left,black_20%,transparent)]"
-    />
+    <span aria-hidden="true" className="pointer-events-none absolute inset-y-1 right-1 w-16 overflow-hidden rounded">
+      <img
+        src={image}
+        alt=""
+        loading="lazy"
+        decoding="async"
+        referrerPolicy="no-referrer"
+        crossOrigin={imageAnonyme(image) ? 'anonymous' : undefined}
+        draggable={false}
+        onError={() => setEchec(true)}
+        data-testid="image-carte"
+        className="h-full w-full object-cover object-top opacity-85 [mask-image:linear-gradient(to_left,var(--color-paper)_45%,transparent)]"
+      />
+    </span>
   );
 };
 
@@ -92,16 +96,16 @@ const CarteLigne: React.FC<Props> = ({ carte, onEdition: onEditionCarte, refLign
       ref={refLigne}
       className="block border-b border-line py-2 hover:bg-(--surface-survol) min-[600px]:table-row min-[600px]:py-0"
     >
-      <td className={`${CELLULE} relative min-w-0 overflow-hidden break-words`}>
-        <ImageFondue image={carte.image ?? null} />
-        <p className="relative font-medium break-words">
+      <td className={`${CELLULE} relative min-w-0 break-words ${carte.image ? 'pr-20' : ''}`}>
+        {carte.image && <ImageFondue key={carte.image} image={carte.image} />}
+        <p className="font-medium break-words">
           {carte.url ? (
             <a className="underline" href={carte.url} target="_blank" rel="noreferrer noopener">{carte.titre}</a>
           ) : (
             carte.titre
           )}
         </p>
-        <p className="relative text-sm text-muted break-words">
+        <p className="text-sm text-muted break-words">
           {tags.poses.length > 0 ? tags.poses.join(', ') : tags.aPoser.join(', ') || 'Sans thème fiable'}
           {tags.poses.length > 0 && tags.aPoser.length > 0 ? ` · Prévu, pas encore posé sur le site : ${tags.aPoser.join(', ')}` : ''}
           {tags.poses.length === 0 && tags.aPoser.length > 0 ? ' · Prévus, pas encore posés' : ''}
@@ -111,12 +115,12 @@ const CarteLigne: React.FC<Props> = ({ carte, onEdition: onEditionCarte, refLign
           {carte.themesChoisis ? ' · Thèmes choisis par vous' : ''}
         </p>
         {verdict && (
-          <p className="relative text-sm break-words" data-testid="verdict-ligne">
+          <p className="text-sm break-words" data-testid="verdict-ligne">
             {verdict}
             {verdict.startsWith('Défausse proposée') || verdict.startsWith('Enchère proposée') ? ' · à cocher dans l’onglet Lots (« Pré-cocher »), puis « Lancer »' : ''}
           </p>
         )}
-        <button type="button" className={`${CLASSE_PETIT_BOUTON} relative mt-1`} onClick={() => setThemesOuverts(true)} aria-label={`Modifier les thèmes de ${carte.titre}`}>
+        <button type="button" className={`${CLASSE_PETIT_BOUTON} mt-1`} onClick={() => setThemesOuverts(true)} aria-label={`Modifier les thèmes de ${carte.titre}`}>
           Modifier les thèmes
         </button>
         {themesOuverts && (

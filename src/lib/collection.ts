@@ -1,4 +1,5 @@
-import { adresseImage, estObjet } from './valider';
+import { estObjet } from './valider';
+import { adresseImage } from './imageCarte';
 import { filtrerThemesChoisis, formatThemesChoisisValide } from './themesChoisis';
 // Modèle de la collection et logique pure, sans dépendance à chrome.*.
 
@@ -43,6 +44,13 @@ export interface Carte {
 /** Vrai si la carte porte une édition locale du joueur (jamais à perdre en silence). */
 export const aEditionLocale = (c: Carte): boolean =>
   c.note !== '' || c.prixCible !== null || c.ami !== null || (c.choixFavori ?? null) !== null || (c.themesChoisis ?? null) !== null;
+
+/** Carte avec l’image lue sur le site à cet instant (une absence efface l’ancienne : le site fait foi). */
+export function avecImageLue(c: Carte, image: string | null | undefined): Carte {
+  const copie = { ...c };
+  delete copie.image;
+  return image ? { ...copie, image } : copie;
+}
 
 /** Favori effectif : le choix manuel du joueur, sinon l’état lu sur le site. */
 export const estFavori = (c: Pick<Carte, 'favori' | 'choixFavori'>): boolean => c.choixFavori ?? c.favori;
@@ -98,7 +106,6 @@ function analyserCarte(brut: unknown, rang: number): CarteLue | string {
   if (url !== undefined && url !== null && !(typeof url === 'string' && URL.canParse(url) && new URL(url).protocol === 'https:')) {
     return `${position} : seul un lien https:// est accepté.`;
   }
-  if (image !== undefined && image !== null && typeof image !== 'string') return `${position} : image invalide.`;
   if (favori !== undefined && typeof favori !== 'boolean') return `${position} : favori invalide.`;
   if (choixFavori !== undefined && choixFavori !== null && typeof choixFavori !== 'boolean') return `${position} : choix de favori invalide.`;
   if (themesChoisis !== undefined && themesChoisis !== null && !formatThemesChoisisValide(themesChoisis)) return `${position} : thèmes choisis invalides.`;

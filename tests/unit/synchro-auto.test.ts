@@ -878,6 +878,16 @@ describe('fusionner : cartes retirées par la synchro', () => {
     expect(r.cartes.map((c) => c.id)).toEqual(['R|a', 'R|ajoutee']);
   });
 
+  it('reprend l’image lue par la synchro pour une carte déjà stockée, et l’oublie si le site l’a retirée', () => {
+    const IMAGE = 'https://www.wiki-masters.com/cartes/a.webp';
+    const a = carte('R|a');
+    const b = carte('R|b', { image: IMAGE });
+    const depart = new Map([[a.id, a], [b.id, b]]);
+    const r = fusionner(col([a, b]), col([{ ...a, image: IMAGE }, carte('R|b')]), depart);
+    expect(r.cartes.find((c) => c.id === 'R|a')?.image).toBe(IMAGE);
+    expect(r.cartes.find((c) => c.id === 'R|b')?.image).toBeUndefined();
+  });
+
   it('garde une carte retirée que le joueur a éditée pendant la synchro', () => {
     const b = carte('R|b');
     const depart = new Map([[b.id, b]]);

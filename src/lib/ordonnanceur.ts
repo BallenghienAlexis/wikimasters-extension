@@ -17,7 +17,7 @@ import { PAUSE_LOTS_MS } from './reprise';
 import { CODE_VERIFICATION_HUMAINE } from './actions';
 import { PAS_ATTENTE_MS } from './ventes';
 import { CODES_ARRET, INTERVALLE_MS, type Horloge } from './file';
-import { VERSION_SCHEMA, aEditionLocale, type Carte, type Collection } from './collection';
+import { VERSION_SCHEMA, aEditionLocale, avecImageLue, type Carte, type Collection } from './collection';
 import { absenceDeVenteProuvee, absenceDeVenteRecente, analyserPage, analyserPrix, analyserTendance, type TendancePrix, sensDuPrix, type SensPrix, decrireForme, diagnosticStats, analyserStats, analyserVentes, type CarteLue, type StatsLues } from './lectureApi';
 
 /** Aucune reprise automatique avant ce délai après un arrêt (401, 403 ou 429 des pages et stats). Même durée que la pause des lots (`PAUSE_LOTS_MS`). */
@@ -576,6 +576,8 @@ export async function synchroniser(deps: DependancesSynchro): Promise<ResultatSy
     let exemplairesLus = 0;
     // Identifiants d’exemplaires déjà comptés : un décalage de pagination peut répéter une ligne.
     const idsComptes = new Set<string>();
+    // Hôtes d’images refusés déjà signalés pendant cette lecture : une ligne de journal par hôte, pas par page.
+    const hotesImageSignales = new Set<string>();
     const fini = (): { ok: boolean; vus: Set<string> | null; tete: string | null; lus: number } => ({ ok, vus: ok && total !== null && exemplairesLus === total ? vus : null, tete, lus: exemplairesLus });
     let tri: TriSite = 'added';
     // Tant que l’ordre « plus récent d’abord » n’est pas confirmé par la page 0, aucun arrêt anticipé.
@@ -621,6 +623,11 @@ export async function synchroniser(deps: DependancesSynchro): Promise<ResultatSy
         resultat.ignorees += lue.ignorees;
         journal(`${lue.ignorees} carte(s) de forme inattendue ignorée(s) (page ${page}).`);
       }
+      for (const hote of lue.hotesImageRefuses) {
+        if (hotesImageSignales.has(hote) || hotesImageSignales.size >= 3) continue;
+        hotesImageSignales.add(hote);
+        journal(`Images de cartes non affichées : hôte « ${hote} » hors de la liste autorisée (src/config/images.ts).`);
+      }
       const toutIdentique = lue.cartes.length > 0 && lue.cartes.every((c) => identique(parId.get(c.id), c));
       for (const c of lue.cartes) {
         // Même carte déjà lue sur une page précédente de cette lecture : les exemplaires s’additionnent (le site les
@@ -645,12 +652,13 @@ export async function synchroniser(deps: DependancesSynchro): Promise<ResultatSy
           for (const id of nouveaux) if (!idsSite.includes(id)) idsSite.push(id);
           const etiquettesSite = [...locale.etiquettesSite];
           for (const nom of c.etiquettesSite) if (!etiquettesSite.includes(nom)) etiquettesSite.push(nom);
-          parId.set(c.id, { ...locale, quantite: locale.quantite + ajout, favori: locale.favori || c.favori, idsSite, etiquettesSite });
+          parId.set(c.id, { ...locale, ...(locale.image ? {} : c.image ? { image: c.image } : {}), quantite: locale.quantite + ajout, favori: locale.favori || c.favori, idsSite, etiquettesSite });
           continue;
         }
         exemplairesGagnes += c.quantite - locale.quantite;
-        // Faits du site seulement : l’édition locale (dont `decidePar`) n’est jamais touchée.
-        parId.set(c.id, { ...locale, ...(c.image ? { image: c.image } : {}), quantite: c.quantite, favori: c.favori, idsSite: c.idsSite, etiquettesSite: c.etiquettesSite });
+        // Faits du site seulement : l’édition locale (dont `decidePar`) n’est jamais touchée. L’image lue fait foi :
+        // masquée (`hide_image`), retirée ou refusée, l’ancienne adresse est oubliée.
+        parId.set(c.id, { ...avecImageLue(locale, c.image), quantite: c.quantite, favori: c.favori, idsSite: c.idsSite, etiquettesSite: c.etiquettesSite });
       }
       await deps.enregistrer(instantane(), etat);
       deps.mesurer?.('lecture', horloge.now() - debutPage);

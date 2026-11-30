@@ -3,7 +3,7 @@
 // tests/unit/synchro-auto-lint.test.ts). Lecture seule : requêtes GET vers l'origine du site, authentifiées
 // par les cookies de même origine du navigateur ; aucun en-tête ajouté, aucun jeton ni cookie lu.
 // Le plan de lecture, la cadence et les arrêts sont dans `src/lib/ordonnanceur.ts`.
-import { VERSION_SCHEMA, aEditionLocale, type Carte, type Collection } from '../lib/collection';
+import { VERSION_SCHEMA, aEditionLocale, avecImageLue, type Carte, type Collection } from '../lib/collection';
 import { INTERVALLE_MS, type Horloge } from '../lib/file';
 import type { EtapeSynchro } from '../lib/statutSynchro';
 import { DUREE_BAIL_MS, PAUSE_APRES_ARRET_MS, etatInitial, synchroniser, type AttentePrix, type Bail, type EtatOrdonnanceur, type ReponseApi, type ResultatSynchro } from '../lib/ordonnanceur';
@@ -132,7 +132,8 @@ export function fusionner(stockee: Collection, produite: Collection, depart: Rea
       parId.set(p.id, p);
       continue;
     }
-    let carte: Carte = { ...s, quantite: p.quantite, favori: p.favori, idsSite: p.idsSite, etiquettesSite: p.etiquettesSite };
+    // L’image vient du site (relue à chaque synchro) : celle de la synchro fait foi, même absente (masquée ou retirée).
+    let carte: Carte = { ...avecImageLue(s, p.image), quantite: p.quantite, favori: p.favori, idsSite: p.idsSite, etiquettesSite: p.etiquettesSite };
     const avant = depart.get(p.id)?.valeurMarchande ?? null;
     if (p.valeurMarchande !== avant && s.valeurMarchande === avant) {
       carte = { ...carte, valeurMarchande: p.valeurMarchande };

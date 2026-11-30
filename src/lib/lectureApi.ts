@@ -1,7 +1,8 @@
 // Validation et conversion des réponses de l'API du site (lecture seule).
 // Fonctions pures : ni chrome.*, ni fetch. Liste blanche des champs : rien n'est copié hors de celle-ci.
 import { RARETES, identifiantCarte } from './lecteur';
-import { adresseImage, estEntier, estObjet } from './valider';
+import { estEntier, estObjet } from './valider';
+import { adresseImage, hoteImageRefuse } from './imageCarte';
 
 const MAX_TEXTE = 300;
 const MAX_ID = 200;
@@ -44,6 +45,8 @@ export interface PageLue {
   lignes: number;
   /** Vrai si les dates d’ajout (`obtained_at`) de la page sont lisibles et du plus récent au plus ancien. */
   recentDabord: boolean;
+  /** Hôtes d’images de cartes refusés par la liste fermée (`HOTES_IMAGE`), 3 au plus, nom d’hôte seul : pour le journal. */
+  hotesImageRefuses: string[];
 }
 
 
@@ -106,6 +109,18 @@ function convertirExemplaire(brut: unknown): CarteLue | null {
   };
 }
 
+// Hôtes des images refusées (non masquées par le site) d’une page, distincts, 3 au plus.
+function hotesRefuses(brut: unknown[]): string[] {
+  const hotes: string[] = [];
+  for (const e of brut) {
+    if (!estObjet(e) || !estObjet(e.card) || e.card.hide_image === true) continue;
+    const hote = hoteImageRefuse(e.card.image_url);
+    if (hote && !hotes.includes(hote)) hotes.push(hote);
+    if (hotes.length >= 3) break;
+  }
+  return hotes;
+}
+
 // Dates d’ajout lisibles (au moins 1 ; une page d’un seul exemplaire ne peut pas contredire l’ordre) et non croissantes : l’ordre « plus récent d’abord » est confirmé.
 function dateDecroissante(brut: unknown[]): boolean {
   const dates: number[] = [];
@@ -122,7 +137,7 @@ function dateDecroissante(brut: unknown[]): boolean {
 // Les exemplaires d'une même carte (même identifiant local) sont regroupés.
 export function analyserPage(json: unknown): PageLue | null {
   if (!estObjet(json) || !Array.isArray(json.collection)) return null;
-  if (json.collection.length === 0) return { cartes: [], ignorees: 0, fin: true, lignes: 0, recentDabord: false };
+  if (json.collection.length === 0) return { cartes: [], ignorees: 0, fin: true, lignes: 0, recentDabord: false, hotesImageRefuses: [] };
 
   const parId = new Map<string, CarteLue>();
   let ignorees = 0;
@@ -143,7 +158,7 @@ export function analyserPage(json: unknown): PageLue | null {
     existante.image = existante.image ?? lue.image;
     existante.favori = existante.favori || lue.favori;
   }
-  return { cartes: [...parId.values()], ignorees, fin: false, lignes: json.collection.length, recentDabord: dateDecroissante(json.collection) };
+  return { cartes: [...parId.values()], ignorees, fin: false, lignes: json.collection.length, recentDabord: dateDecroissante(json.collection), hotesImageRefuses: hotesRefuses(json.collection) };
 }
 
 // Lecture de `/api/marketplace/mine` : enchères du joueur en cours et plafond du site.

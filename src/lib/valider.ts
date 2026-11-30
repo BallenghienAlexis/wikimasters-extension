@@ -9,11 +9,3 @@ export const estEntier = (v: unknown): v is number => typeof v === 'number' && N
 
 /** Coupe une chaîne à `max` points de code (sans casser une paire de substitution). */
 export const tronquer = (s: string, max: number): string => Array.from(s).slice(0, max).join('')
-
-/** Adresse de visuel : https seulement, longueur bornée ; tout le reste vaut « pas d’image ». */
-const MAX_URL_IMAGE = 500;
-
-export function adresseImage(brut: unknown): string | null {
-  if (typeof brut !== 'string' || brut.length === 0 || brut.length > MAX_URL_IMAGE || !URL.canParse(brut)) return null;
-  return new URL(brut).protocol === 'https:' ? brut : null;
-}
