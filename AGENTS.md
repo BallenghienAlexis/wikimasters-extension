@@ -194,7 +194,7 @@ Charger l'extension : `chrome://extensions` › mode développeur › « Charger
 
 ## Architecture
 
-- `public/manifest.json` : manifeste. Permission `storage` seulement, `host_permissions` limité à `https://fr.wikipedia.org/*`, `https://www.wikidata.org/*` (vérification Wikipédia, complément Wikidata) et `https://api.anthropic.com/*` (classement par l’API Claude) ; content script limité à WikiMasters.
+- `public/manifest.json` : manifeste. Permissions `storage` et `unlimitedStorage` (2026-11-30 : sans la seconde, `chrome.storage.local` plafonne à 10 Mo et les écritures échouent quand cache Wikipédia, graphe Wikidata et prix s’additionnent ; aucun accès de plus), `host_permissions` limité à `https://fr.wikipedia.org/*`, `https://www.wikidata.org/*` (vérification Wikipédia, complément Wikidata) et `https://api.anthropic.com/*` (classement par l’API Claude) ; content script limité à WikiMasters.
 - `src/content/index.ts` : content script, construit à part (`vite.content.config.ts`) ; il démarre seulement l’exécutant des lots, la synchronisation automatique et le suivi des mises en vente (`src/content/suiviVentes.ts` : lecture du marché, relance automatique ; transports injectés, aucun `fetch` propre).
 - `src/background.ts` : service worker. Le clic sur l'icône ouvre `collection.html` dans un onglet. Il est éphémère : aucun état en mémoire.
 - `collection.html` + `src/app/` : page de gestion (React), refondue en **cinq onglets** (refonte-ihm, `specs/refonte-ihm/`). Composants `React.FC` + export par défaut, un par fichier ; hooks dans leur fichier. Aucune nouvelle requête, route, en-tête, permission ni dépendance : le cadre d’usage ci-dessus est inchangé.

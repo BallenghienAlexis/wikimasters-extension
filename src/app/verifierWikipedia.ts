@@ -318,8 +318,10 @@ export function creerPlanificateur(options: OptionsPlanificateur): Planificateur
         if (echecs >= 3) return void changer({ suspendue: MESSAGE_ECHECS });
         changer(courantFond ? { fond: fileFond.length } : { faites: etat.faites + 1, total: etat.faites + 1 + file.length });
       }
-    } catch {
-      changer({ suspendue: 'Enregistrement du cache Wikipédia impossible : vérification suspendue.' });
+    } catch (erreur) {
+      // Cause donnée (quota, cache invalide…) : nom et message court seulement, jamais une valeur du cache.
+      const cause = erreur instanceof Error ? `${erreur.name} : ${erreur.message}`.replace(/\s+/g, ' ').slice(0, 120) : '';
+      changer({ suspendue: `Enregistrement du cache Wikipédia impossible : vérification suspendue${cause === '' ? '' : ` (${cause})`}.` });
     } finally {
       file.length = 0;
       fileFond.length = 0;
