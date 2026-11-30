@@ -293,6 +293,8 @@ test.describe('exécution réelle (site fictif)', () => {
     }
     await expect(bouton(page, /^Réessayer cette action/)).toHaveAttribute('aria-disabled', 'true');
     await expect(bouton(page, /^Arrêter tout/)).not.toHaveAttribute('aria-disabled', 'true');
+    // « Tâches » reste replié pendant un lot (2026-11-30) : le joueur le déplie pour atteindre le lien.
+    await page.getByTestId('taches').getByRole('button', { name: /^Tâches/ }).click();
     await page.getByRole('link', { name: /historique/i }).click();
     await expect(page.getByTestId('historique')).toContainText('Passée : sautée');
   });
