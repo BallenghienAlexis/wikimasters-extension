@@ -46,7 +46,6 @@ const ListeTaches: React.FC<Props> = ({ listes }) => {
       testId="taches"
       className="mt-4"
       titre="Tâches"
-      ouvertParDefaut={!listes.aucuneActivite}
       resume={
         listes.aucuneActivite
           ? `Aucune activité · ${listes.terminees.length} terminée${listes.terminees.length > 1 ? 's' : ''}`
