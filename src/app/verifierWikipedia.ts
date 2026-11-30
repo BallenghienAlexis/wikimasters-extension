@@ -320,7 +320,7 @@ export function creerPlanificateur(options: OptionsPlanificateur): Planificateur
       }
     } catch (erreur) {
       // Cause donnée (quota, cache invalide…) : nom et message court seulement, jamais une valeur du cache.
-      const cause = erreur instanceof Error ? `${erreur.name} : ${erreur.message}`.replace(/\s+/g, ' ').slice(0, 120) : '';
+      const cause = erreur instanceof SyntaxError ? erreur.name : erreur instanceof Error ? `${erreur.name} : ${erreur.message}`.replace(/\s+/g, ' ').slice(0, 120) : '';
       changer({ suspendue: `Enregistrement du cache Wikipédia impossible : vérification suspendue${cause === '' ? '' : ` (${cause})`}.` });
     } finally {
       file.length = 0;
