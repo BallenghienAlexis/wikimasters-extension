@@ -535,6 +535,24 @@ test.describe('Blocs dépliables (2026-11-16)', () => {
     await expect(journal).toHaveAttribute('aria-expanded', 'true');
   });
 
+  test('Alexis 2026-11-30 : « Tâches » ne s’ouvre pas tout seul quand une activité démarre, et garde le choix du joueur', async ({ pageCollection }) => {
+    await poserReplie(pageCollection, {
+      derniereSynchro: Date.now() - 600_000,
+      statutSynchro: statut({ etat: 'termine', etape: null, page: 40, pages: 40 }),
+      journal: { version: 2, entrees: [] },
+    });
+    const taches = pageCollection.getByTestId('taches').getByRole('button', { name: /^Tâches/ });
+    await expect(taches).toHaveAttribute('aria-expanded', 'false');
+    await maj(pageCollection, { bailSynchro: Date.now() + 120_000, statutSynchro: statut({ etape: 'pages', page: 11, pages: 40 }) });
+    await expect(taches).toContainText(/1 en cours/);
+    await expect(taches).toHaveAttribute('aria-expanded', 'false');
+    await taches.click();
+    await expect(taches).toHaveAttribute('aria-expanded', 'true');
+    await maj(pageCollection, { bailSynchro: 0, statutSynchro: statut({ etat: 'termine', etape: null, page: 40, pages: 40 }) });
+    await expect(taches).toContainText('Aucune activité');
+    await expect(taches).toHaveAttribute('aria-expanded', 'true');
+  });
+
   test('un arrêt posé après le montage ouvre la synchro auto et montre « Forcer la synchro »', async ({ pageCollection }) => {
     await poserReplie(pageCollection, { derniereSynchro: Date.now() - 3_600_000 });
     await maj(pageCollection, { statutSynchro: statut({ etat: 'arret', etape: 'pages', raison: 'code-http', codeHttp: 403, page: 5, pages: 40 }) });
