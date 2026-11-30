@@ -1,6 +1,8 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { collectionVide, type Collection } from '../lib/collection';
-import { chargerCollection, chargerIgnorees, chargerPreferences, ecouterCollection, ecouterIgnorees } from '../lib/stockage';
+import { chargerCollection, chargerIgnorees, chargerPreferences, chargerSuiviVentes, ecouterCollection, ecouterIgnorees, ecouterSuiviVentes } from '../lib/stockage';
+import { priorites as prioritesDe, statistiquesCollection, statistiquesVentes } from '../lib/statistiques';
+import { encheresEnCours, suiviVide, type SuiviVentes } from '../lib/ventes';
 import { calculerTableauDeBord, lignesSante as lignesSanteDe, type ContexteTableauDeBord, type LigneSante } from '../lib/tableauDeBord';
 import { peremptionPrixMs } from '../lib/ordonnanceur';
 import { plafondDefausse, preferencesParDefaut, type Preferences } from '../lib/tri';
@@ -12,6 +14,9 @@ import CamembertRepartition from './CamembertRepartition';
 import ProfilAffluenceSemaine from './ProfilAffluenceSemaine';
 import { useDonneesGraphiques } from './useDonneesGraphiques';
 import CarteKpi from './CarteKpi';
+import PrioritesTableauDeBord from './PrioritesTableauDeBord';
+import StatsCollection from './StatsCollection';
+import StatsVentes from './StatsVentes';
 import SanteSynchro from './SanteSynchro';
 import { pastilleDe, useLectureSynchro } from './useLectureSynchro';
 
@@ -41,6 +46,7 @@ const OngletTableauDeBord: React.FC<Props> = ({ cacheWiki }) => {
   const synchro = useLectureSynchro();
   const [nbIgnorees, setNbIgnorees] = useState(0);
   const graphiques = useDonneesGraphiques();
+  const [suivi, setSuivi] = useState<SuiviVentes>(suiviVide);
 
   useEffect(() => {
     void chargerPreferences().then(setPreferences).catch(() => undefined);
@@ -52,7 +58,11 @@ const OngletTableauDeBord: React.FC<Props> = ({ cacheWiki }) => {
     relireIgnorees();
     const arretIgnorees = ecouterIgnorees(relireIgnorees);
     const arretCollection = ecouterCollection(setCollection);
+    const relireSuivi = (): void => void chargerSuiviVentes().then(setSuivi).catch(() => undefined);
+    relireSuivi();
+    const arretSuivi = ecouterSuiviVentes(relireSuivi);
     return () => {
+      arretSuivi();
       arretIgnorees();
       arretCollection();
     };
@@ -67,6 +77,11 @@ const OngletTableauDeBord: React.FC<Props> = ({ cacheWiki }) => {
     return calculerTableauDeBord(collection, contexte, synchro.maintenant);
   }, [collection, preferences.amis, synchro]);
 
+  const perimes = useMemo(
+    () => Object.values(synchro.etat?.prix ?? {}).filter((r) => synchro.maintenant - r.releveLe > peremptionPrixMs(r)).length,
+    [synchro],
+  );
+
   const lignesSante = useMemo(
     (): LigneSante[] =>
       lignesSanteDe({
@@ -75,11 +90,11 @@ const OngletTableauDeBord: React.FC<Props> = ({ cacheWiki }) => {
         derniereTerminee: synchro.derniere,
         etiquettesLues: synchro.statut?.etiquettes ?? 0,
         releves: Object.values(synchro.etat?.prix ?? {}).map((r) => r.releveLe),
-        perimes: Object.values(synchro.etat?.prix ?? {}).filter((r) => synchro.maintenant - r.releveLe > peremptionPrixMs(r)).length,
+        perimes,
         ignorees: nbIgnorees,
         maintenant: synchro.maintenant,
       }),
-    [synchro, tableau, nbIgnorees],
+    [synchro, tableau, nbIgnorees, perimes],
   );
 
   const sansPrix = useMemo(
@@ -97,6 +112,29 @@ const OngletTableauDeBord: React.FC<Props> = ({ cacheWiki }) => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [collection.cartes, preferences, sansPrix, cacheWiki],
   );
+
+  const statsCollection = useMemo(
+    () => statistiquesCollection(collection.cartes),
+    [collection.cartes],
+  );
+  const statsVentes = useMemo(
+    () => statistiquesVentes(suivi.actives, suivi.terminees, suivi.max, synchro.maintenant),
+    [suivi, synchro.maintenant],
+  );
+  const listePriorites = useMemo(() => {
+    const maintenant = synchro.maintenant;
+    const enCours = encheresEnCours(suivi.actives, maintenant);
+    return prioritesDe({
+      synchro: { activee: synchro.activee, etat: tableau.sante.pastille, derniereTerminee: synchro.derniere },
+      ecarts: tableau.ecarts,
+      sansTheme: tableau.sansTheme,
+      prixPerimes: perimes,
+      ignorees: nbIgnorees,
+      // Suivi jamais lu (aucune lecture réussie) : rien n’est affirmé sur les places d’enchère.
+      encheres: suivi.releveLe === 0 ? null : { enCours: enCours.length, max: suivi.max, prochaineFin: enCours.length === 0 ? null : Math.min(...enCours.map((v) => v.finLe)) },
+      maintenant,
+    });
+  }, [synchro, tableau, perimes, nbIgnorees, suivi]);
 
   // Avant la lecture du stockage, les chiffres partent de 0 : le compteur défile ensuite jusqu’à la valeur (D-61).
   const v = (n: number | null): number | null => (chargee ? n : 0);
@@ -140,39 +178,41 @@ const OngletTableauDeBord: React.FC<Props> = ({ cacheWiki }) => {
 
       {vide && <p className="mt-3 rounded border border-line bg-ink-2 p-4">Aucune carte</p>}
 
-      {/* Grille responsive : une colonne sur mobile, deux dès 768 px (blocs toujours visibles, sans repli). */}
+      {/* Hiérarchie (Alexis, 2026-11-30) : ce qui demande une action, puis ventes et santé, puis la collection en chiffres,
+          puis les graphiques. Une colonne sur mobile, deux dès 768 px, blocs toujours visibles (sans repli). */}
       <div className="mt-3 grid grid-cols-1 gap-3 md:grid-cols-2">
+        <PrioritesTableauDeBord priorites={listePriorites} chargee={chargee && synchro.maintenant > 0} />
+        <StatsVentes stats={statsVentes} maintenant={synchro.maintenant} />
+        <SanteSynchro
+          pastille={tableau.sante.pastille}
+          ageLibelle={tableau.sante.ageLibelle}
+          activee={synchro.activee}
+          prixReleves={tableau.fraicheurPrix.releves}
+          lignes={lignesSante}
+        />
+        {!vide && <StatsCollection stats={statsCollection} className="md:col-span-2" />}
         <CalendrierActivite activite={graphiques.activite} />
         <ProfilAffluenceSemaine evenements={graphiques.affluence} />
-      <CamembertRepartition
-        id="repartition-themes"
-        titre="Répartition des thèmes"
-        explication="Thème principal de chaque carte (le mieux établi), cartes distinctes, un secteur par thème."
-        parts={partsThemes}
-        etiquettes
-        className="md:col-span-2"
-        vide="Aucune carte à répartir."
-        unite="cartes"
-        couleurDe={(p) => (p.id === 'sans-theme' ? 'var(--color-muted)' : undefined)}
-      />
-      <CamembertRepartition
-        id="repartition-destinations"
-        titre="Ma collection : gardée, amis, vente, défausse"
-        explication="Verdict de garde de chaque carte (mêmes règles que les lots et les filtres « Cartes gardées » de la Collection), cartes distinctes."
-        parts={partsDestinations}
-        vide="Aucune carte à répartir."
-        unite="cartes"
-        couleurDe={(p) => COULEURS_DESTINATION[p.id as IdDestination]}
-      />
-
-
-      <SanteSynchro
-        pastille={tableau.sante.pastille}
-        ageLibelle={tableau.sante.ageLibelle}
-        activee={synchro.activee}
-        prixReleves={tableau.fraicheurPrix.releves}
-        lignes={lignesSante}
-      />
+        <CamembertRepartition
+          id="repartition-themes"
+          titre="Répartition des thèmes"
+          explication="Thème principal de chaque carte (le mieux établi), cartes distinctes, un secteur par thème."
+          parts={partsThemes}
+          etiquettes
+          className="md:col-span-2"
+          vide="Aucune carte à répartir."
+          unite="cartes"
+          couleurDe={(p) => (p.id === 'sans-theme' ? 'var(--color-muted)' : undefined)}
+        />
+        <CamembertRepartition
+          id="repartition-destinations"
+          titre="Ma collection : gardée, amis, vente, défausse"
+          explication="Verdict de garde de chaque carte (mêmes règles que les lots et les filtres « Cartes gardées » de la Collection), cartes distinctes."
+          parts={partsDestinations}
+          vide="Aucune carte à répartir."
+          unite="cartes"
+          couleurDe={(p) => COULEURS_DESTINATION[p.id as IdDestination]}
+        />
       </div>
     </section>
   );
