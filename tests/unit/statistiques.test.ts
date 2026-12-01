@@ -152,7 +152,7 @@ describe('statistiquesVentes', () => {
     expect(s.meilleure).toBeNull()
   })
 
-  it('bilan des terminées : taux, recette, multiple, meilleure vente, annulées à part', () => {
+  it('bilan des terminées : taux, recette, meilleure vente, annulées à part', () => {
     const s = statistiquesVentes(
       suivi({
         terminees: [

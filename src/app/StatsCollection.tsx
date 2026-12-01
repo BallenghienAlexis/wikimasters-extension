@@ -76,7 +76,7 @@ const StatsCollection: React.FC<Props> = ({ stats: s, className = '' }) => (
             {s.plusCheres.map((c, i) => (
               <li key={c.id} className="flex items-baseline gap-2 border-t border-line py-1">
                 <span className="w-4 shrink-0 text-xs text-muted">{i + 1}</span>
-                <span className="min-w-0 flex-1 truncate" title={c.titre}>{c.titre}</span>
+                <span className="min-w-0 flex-1 break-words">{c.titre}</span>
                 <span className="shrink-0 text-xs text-muted">{c.rarete ?? ''}{c.quantite > 1 ? ` · ×${c.quantite}` : ''}</span>
                 <span className="w-14 shrink-0 text-right font-semibold tabular-nums">{nombre(c.valeur)}</span>
               </li>
