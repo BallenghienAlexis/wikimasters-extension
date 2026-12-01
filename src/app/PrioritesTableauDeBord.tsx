@@ -6,6 +6,7 @@ interface Props {
   priorites: readonly Priorite[];
   /** Lecture du stockage pas encore faite : rien n’est affirmé. */
   chargee: boolean;
+  className?: string;
 }
 
 const BORDURE: Record<Priorite['niveau'], string> = {
@@ -18,12 +19,12 @@ const BORDURE: Record<Priorite['niveau'], string> = {
  * « À faire en priorité » (Alexis, 2026-11-30 : les infos les plus importantes d’abord) : chaque point dit quoi et mène à
  * l’onglet qui le règle. Symbole et mot, jamais la couleur seule ; la bordure n’est qu’un repère de plus.
  */
-const PrioritesTableauDeBord: React.FC<Props> = ({ priorites, chargee }) => (
+const PrioritesTableauDeBord: React.FC<Props> = ({ priorites, chargee, className = '' }) => (
   <BlocTableauDeBord
     id="priorites"
     titre="À faire en priorité"
     resume={!chargee ? '' : priorites.length === 0 ? 'Rien d’urgent' : `${priorites.length} point${priorites.length > 1 ? 's' : ''}`}
-    className="md:col-span-2"
+    className={className}
   >
     {!chargee ? (
       <p className="mt-1 text-sm text-muted">Lecture en cours…</p>

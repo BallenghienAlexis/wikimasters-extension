@@ -186,42 +186,42 @@ const OngletTableauDeBord: React.FC<Props> = ({ cacheWiki }) => {
       {vide && <p className="mt-3 rounded border border-line bg-ink-2 p-4">Aucune carte</p>}
 
       {/* Hiérarchie (Alexis, 2026-11-30) : ce qui demande une action, puis ventes et santé, puis la collection en chiffres,
-          puis les graphiques. Une colonne sur mobile, deux dès 768 px, blocs toujours visibles (sans repli). */}
-      <div className="mt-3 grid grid-cols-1 gap-3 md:grid-cols-2">
-        {/* Colonnes équilibrées : les blocs se rangent sans case vide quelle que soit leur hauteur (Alexis, 2026-12-01). */}
-        <div className="min-w-0 md:col-span-2 lg:columns-2 lg:gap-3 [&>*]:mb-3 [&>*]:break-inside-avoid">
-          <PrioritesTableauDeBord priorites={listePriorites} chargee={chargee && synchro.maintenant > 0} />
-          <StatsVentes stats={statsVentes} maintenant={synchro.maintenant} />
-          <SanteSynchro
-            pastille={tableau.sante.pastille}
-            ageLibelle={tableau.sante.ageLibelle}
-            activee={synchro.activee}
-            prixReleves={tableau.fraicheurPrix.releves}
-            lignes={lignesSante}
-          />
-        </div>
-        {!vide && <StatsCollection stats={statsCollection} className="md:col-span-2" />}
-        <div className="min-w-0 md:col-span-2 lg:columns-2 lg:gap-3 [&>*]:mb-3 [&>*]:break-inside-avoid">
+          puis les graphiques. Blocs toujours visibles (sans repli). Mise en page par lignes de grille (Alexis, 2026-12-01 :
+          « encore des trous ») : les blocs d’une même ligne s’étirent à la hauteur du plus haut (`items-stretch`, le bloc
+          grandit, sa carte reste pleine), donc aucune case vide entre ou sous les blocs, quelles que soient les données.
+          Une colonne sous 1024 px, deux colonnes dès 1024 px. */}
+      <div className="mt-3 grid grid-cols-1 items-stretch gap-3 lg:grid-cols-2 [&>*]:min-w-0">
+        <PrioritesTableauDeBord priorites={listePriorites} chargee={chargee && synchro.maintenant > 0} className="lg:col-span-2" />
+        <StatsVentes stats={statsVentes} maintenant={synchro.maintenant} />
+        <SanteSynchro
+          pastille={tableau.sante.pastille}
+          ageLibelle={tableau.sante.ageLibelle}
+          activee={synchro.activee}
+          prixReleves={tableau.fraicheurPrix.releves}
+          lignes={lignesSante}
+        />
+        {!vide && <StatsCollection stats={statsCollection} className="lg:col-span-2" />}
+        {/* Historique et heures de forte affluence empilés face aux enchères, plus hautes : les deux colonnes finissent ensemble. */}
+        <div className="flex min-w-0 flex-col gap-3 [&>*:last-child]:flex-1">
           <CalendrierActivite activite={graphiques.activite} />
           <ProfilAffluenceSemaine evenements={graphiques.affluence} />
-          <AnalyseEncheres evenements={graphiques.affluence} />
-          <CamembertRepartition
-            id="repartition-destinations"
-            titre="Ma collection : gardée, amis, vente, défausse"
-            explication="Verdict de garde de chaque carte (mêmes règles que les lots et les filtres « Cartes gardées » de la Collection), cartes distinctes."
-            parts={partsDestinations}
-            vide="Aucune carte à répartir."
-            unite="cartes"
-            couleurDe={(p) => COULEURS_DESTINATION[p.id as IdDestination]}
-          />
         </div>
+        <AnalyseEncheres evenements={graphiques.affluence} />
+        <CamembertRepartition
+          id="repartition-destinations"
+          titre="Ma collection : gardée, amis, vente, défausse"
+          explication="Verdict de garde de chaque carte (mêmes règles que les lots et les filtres « Cartes gardées » de la Collection), cartes distinctes."
+          parts={partsDestinations}
+          vide="Aucune carte à répartir."
+          unite="cartes"
+          couleurDe={(p) => COULEURS_DESTINATION[p.id as IdDestination]}
+        />
         <CamembertRepartition
           id="repartition-themes"
           titre="Répartition des thèmes"
           explication="Thème principal de chaque carte (le mieux établi), cartes distinctes, un secteur par thème."
           parts={partsThemes}
           etiquettes
-          className="md:col-span-2"
           vide="Aucune carte à répartir."
           unite="cartes"
           couleurDe={(p) => (p.id === 'sans-theme' ? 'var(--color-muted)' : undefined)}
