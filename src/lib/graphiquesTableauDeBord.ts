@@ -5,7 +5,7 @@
  */
 import type { EntreeJournal } from './actions'
 import { CONFIG_AFFLUENCE, type ConfigAffluence } from '../config/affluence'
-import { estHeureForte, type EvenementVente } from './affluence'
+import { contributionsParCreneau, estHeureForte, tauxLisses, type EvenementVente } from './affluence'
 import type { Carte } from './collection'
 import { jourLocal } from './historique'
 import type { Verdict } from './selectionLot'
@@ -300,10 +300,19 @@ export interface CelluleAffluence {
   jour: number
   /** 0 à 23 : heure commençant à `tranche` h. */
   tranche: number
-  /** Rendement moyen (enchères terminées), nombre de mises en vente (observations) ou 1/0 (créneaux par défaut). */
+  /**
+   * Enchères terminées : valeur captée par heure d’enchère exposée, lissée (multiples du prix de départ, voir `tauxLisses`), 0 sous le temps minimal ;
+   * observations : nombre de mises en vente ; défaut : 1/0.
+   */
   valeur: number
-  /** Observations dans la cellule (enchères terminées ou mises en vente notées) ; sert à dire « pas encore assez de données ». */
+  /** Enchères présentes dans la cellule (en cours pendant cette heure, ou mises en vente notées) ; sert à dire « pas encore assez de données ». */
   nombre: number
+  /** Enchères terminées : heures-enchères passées dans la cellule (0 sinon). */
+  exposition: number
+  /** Enchères terminées : hausses de prix observées dans la cellule sur les enchères suivies en détail (rythme des mises). */
+  mises: number
+  /** Enchères terminées : assez de temps d’enchère mesuré pour que la valeur compte (sinon « pas assez de données »). */
+  mesuree: boolean
   /** Une heure de la tranche au moins est une heure forte selon la règle des durées d’enchère (`estHeureForte`). */
   forte: boolean
 }
@@ -312,6 +321,8 @@ export interface ProfilAffluence {
   source: SourceAffluence
   /** Enchères terminées (source `resultats`) ou observations (source `observations`) ; 0 par défaut. */
   nombre: number
+  /** Enchères terminées suivies en détail (mises datées) : les autres sont réparties sur toute leur durée. */
+  detaillees: number
   /** Une ligne par jour de `JOURS_AFFICHES`, 24 heures chacune. */
   jours: CelluleAffluence[][]
   maximum: number
@@ -329,31 +340,44 @@ const dateReference = (jour: number, heure: number): number => new Date(2026, 10
  */
 export function profilAffluence(evenements: readonly EvenementVente[], config: ConfigAffluence = CONFIG_AFFLUENCE): ProfilAffluence {
   const resultats = evenements.filter((e) => e.type === 'resultat')
-  const autres = evenements.filter((e) => e.type !== 'resultat')
-  const nbObservations = autres.filter((e) => e.type === 'debut' || e.type === 'site').length
-  const source: SourceAffluence = resultats.length >= config.minVentesConclues ? 'resultats' : nbObservations >= config.minObservations ? 'observations' : 'defaut'
-  const somme = Array.from({ length: 7 }, () => new Array<number>(TRANCHES).fill(0))
+  const notees = evenements.filter((e) => e.type === 'debut' || e.type === 'site')
+  const source: SourceAffluence = resultats.length >= config.minVentesConclues ? 'resultats' : notees.length >= config.minObservations ? 'observations' : 'defaut'
+  // Enchères terminées : la valeur captée et le temps d’exposition sont répartis sur les heures où l’enchère était en cours.
+  const contributions = source === 'resultats' ? contributionsParCreneau(resultats, true) : null
+  const taux = contributions === null ? null : tauxLisses(contributions)
   const n = Array.from({ length: 7 }, () => new Array<number>(TRANCHES).fill(0))
-  const source_ = source === 'resultats' ? resultats : autres.filter((e) => e.type === 'debut' || e.type === 'site')
-  for (const e of source_) {
-    const d = new Date(e.at)
-    const t = Math.floor(d.getHours() / HEURES_PAR_TRANCHE)
-    somme[d.getDay()]![t]! += e.type === 'resultat' ? (e.poids ?? 0) : 1
-    n[d.getDay()]![t]! += 1
-  }
+  if (source === 'observations') for (const e of notees) { const d = new Date(e.at); n[d.getDay()]![Math.floor(d.getHours() / HEURES_PAR_TRANCHE)]! += 1 }
   let maximum = 0
   const jours = JOURS_AFFICHES.map((jour) =>
     Array.from({ length: TRANCHES }, (_, tranche): CelluleAffluence => {
       let forte = false
       for (let h = tranche * HEURES_PAR_TRANCHE; h < (tranche + 1) * HEURES_PAR_TRANCHE; h++) forte ||= estHeureForte(dateReference(jour, h), evenements, config)
-      const nombre = n[jour]![tranche]!
       let valeur: number
-      if (source === 'resultats') valeur = nombre > 0 ? somme[jour]![tranche]! / nombre : 0
-      else if (source === 'observations') valeur = nombre
+      let nombre = 0
+      let exposition = 0
+      let mises = 0
+      let mesuree = false
+      if (contributions !== null && taux !== null) {
+        const c = contributions[jour]![tranche]!
+        exposition = c.exposition
+        mises = c.mises
+        nombre = c.encheres > 1e-9 ? Math.ceil(c.encheres - 1e-9) : 0
+        // Même mesure que les heures fortes : taux lissé, et rien sous le temps d’enchère minimal (une case peu mesurée resterait trompeuse).
+        const t = taux[jour]![tranche]
+        mesuree = t !== null && t !== undefined
+        // Rien capté : la case reste vide (le lissage ne doit pas colorer un creux), comme la règle qui ne la juge jamais forte.
+        valeur = mesuree && c.gain > 0 ? t! : 0
+      } else if (source === 'observations') valeur = nombre = n[jour]![tranche]!
       else valeur = forte ? 1 : 0
       maximum = Math.max(maximum, valeur)
-      return { jour, tranche, valeur, nombre, forte }
+      return { jour, tranche, valeur, nombre, exposition, mises, mesuree, forte }
     }),
   )
-  return { source, nombre: source === 'resultats' ? resultats.length : source === 'observations' ? nbObservations : 0, jours, maximum }
+  return {
+    source,
+    nombre: source === 'resultats' ? resultats.length : source === 'observations' ? notees.length : 0,
+    detaillees: resultats.filter((e) => e.montees !== undefined).length,
+    jours,
+    maximum,
+  }
 }

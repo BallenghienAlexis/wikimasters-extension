@@ -150,7 +150,8 @@ describe('profilAffluence', () => {
     expect(p.nombre).toBe(26)
     const cell = p.jours[1]![20]!
     expect(cell.nombre).toBe(25)
-    expect(cell.valeur).toBeCloseTo((13 * 4 + 12 * 2) / 25)
+    // Taux lissé (2026-11-30) : 2 heures-enchères à la moyenne générale s’ajoutent, (76 + 2 × 77/26) ÷ (25 + 2).
+    expect(cell.valeur).toBeCloseTo((13 * 4 + 12 * 2 + (2 * 77) / 26) / 27)
     expect(cell.forte).toBe(true)
     expect(p.jours[1]![3]!.forte).toBe(false)
     expect(p.maximum).toBeCloseTo(cell.valeur)

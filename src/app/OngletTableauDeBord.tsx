@@ -10,6 +10,7 @@ import type { CacheWikipedia } from '../lib/wikipedia';
 import CalendrierActivite from './CalendrierActivite';
 import CamembertRepartition from './CamembertRepartition';
 import ProfilAffluenceSemaine from './ProfilAffluenceSemaine';
+import AnalyseEncheres from './AnalyseEncheres';
 import { useDonneesGraphiques } from './useDonneesGraphiques';
 import CarteKpi from './CarteKpi';
 import SanteSynchro from './SanteSynchro';
@@ -144,6 +145,7 @@ const OngletTableauDeBord: React.FC<Props> = ({ cacheWiki }) => {
       <div className="mt-3 grid grid-cols-1 gap-3 md:grid-cols-2">
         <CalendrierActivite activite={graphiques.activite} />
         <ProfilAffluenceSemaine evenements={graphiques.affluence} />
+        <AnalyseEncheres evenements={graphiques.affluence} />
       <CamembertRepartition
         id="repartition-themes"
         titre="Répartition des thèmes"

@@ -164,7 +164,12 @@ function fusionnerGraphiques(locale: DonneesSynchro, s: SynchroSauvegardee): Pic
   if (locale.activite || s.activite) sortie.activite = fusionnerActiviteJours(locale.activite ?? {}, s.activite ?? {});
   if (locale.resultatsVentes || s.resultatsVentes) {
     const parDate = new Map<number, EvenementVente>();
-    for (const e of [...(s.resultatsVentes ?? []), ...(locale.resultatsVentes ?? [])]) parDate.set(e.at, e);
+    // Même enchère vue des deux côtés : la version la plus détaillée gagne (mises datées, puis durée et prix), sinon celle d’ici.
+    const detail = (e: EvenementVente): number => (e.montees !== undefined ? 2 : e.finLe !== undefined ? 1 : 0);
+    for (const e of [...(s.resultatsVentes ?? []), ...(locale.resultatsVentes ?? [])]) {
+      const deja = parDate.get(e.at);
+      if (deja === undefined || detail(e) >= detail(deja)) parDate.set(e.at, e);
+    }
     sortie.resultatsVentes = [...parDate.values()].sort((a, b) => a.at - b.at).slice(-MAX_EVENEMENTS);
   }
   return sortie;
