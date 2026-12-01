@@ -99,6 +99,9 @@ test.describe('image des cartes dans la Collection', () => {
     });
     expect(chevauche).toBe(false);
     await expect(ligne(pageCollection, 'Image cassée').getByTestId('image-carte')).toHaveCount(0);
+    // Après un échec, la gouttière n’est plus réservée : le titre reprend toute la largeur.
+    await expect(ligne(pageCollection, 'Image cassée').locator('td').first()).not.toHaveClass(/\bpr-20\b/);
+    await expect(ligne(pageCollection, 'Loutre fictive').locator('td').first()).toHaveClass(/\bpr-20\b/);
     await expect(ligne(pageCollection, 'Sans image').getByTestId('image-carte')).toHaveCount(0);
     await expect(ligne(pageCollection, 'Hors liste').getByTestId('image-carte')).toHaveCount(0);
     // Une redirection du site vers un hôte hors liste est bloquée par la directive img-src du manifeste.
@@ -114,6 +117,10 @@ test.describe('image des cartes dans la Collection', () => {
 
   test('aucune image n’est demandée hors des hôtes autorisés', async ({ pageCollection }) => {
     const suivi = await servirImages(pageCollection);
+    // Un cookie de Wikimédia existe : il ne doit pas partir avec l’image (crossorigin anonyme).
+    await pageCollection.context().addCookies([
+      { name: 'sonde', value: 'fictive', domain: 'upload.wikimedia.org', path: '/', secure: true, sameSite: 'None' },
+    ]);
     await pageCollection.reload();
     await allerA(pageCollection, 'collection');
     await ouvrirBloc(pageCollection, 'liste-cartes');
@@ -138,7 +145,11 @@ test.describe('image des cartes dans la Collection', () => {
         const tableau = pageCollection.getByTestId('tableau-cartes');
         await tableau.scrollIntoViewIfNeeded();
         await expect.poll(() => ligne(pageCollection, 'Loutre fictive').getByTestId('image-carte').evaluate((e: HTMLImageElement) => e.complete && e.naturalWidth > 0)).toBe(true);
-        await ligne(pageCollection, 'Loutre fictive').getByRole('link').focus();
+        // Focus clavier (anneau visible) sur le lien du titre, à côté du visuel.
+        const lien = ligne(pageCollection, 'Loutre fictive').getByRole('link');
+        await pageCollection.keyboard.press('Shift');
+        await lien.focus();
+        expect(await lien.evaluate((e) => e.matches(':focus-visible'))).toBe(true);
         await tableau.screenshot({ path: `test-results/captures/image-carte-${theme}-${bp.name}.png` });
       }
     }
