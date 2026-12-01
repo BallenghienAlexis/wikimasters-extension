@@ -6,6 +6,7 @@ import { JOURS_AFFICHES, libelleTranche, NOMS_JOURS, profilAffluence, TRANCHES, 
 
 interface Props {
   evenements: readonly EvenementVente[];
+  className?: string;
 }
 
 const COL = 17;
@@ -24,7 +25,7 @@ const pluriel = (n: number, mot: string): string => `${n} ${mot}${n > 1 ? 's' : 
  * au temps d’enchère passé dans cette heure (voir `contributionsParCreneau`). Contour = heure forte ; valeur écrite au survol
  * et au focus ; tableau alternatif.
  */
-const ProfilAffluenceSemaine: React.FC<Props> = ({ evenements }) => {
+const ProfilAffluenceSemaine: React.FC<Props> = ({ evenements, className = '' }) => {
   const profil = useMemo(() => profilAffluence(evenements), [evenements]);
   const [actif, setActif] = useState<CelluleAffluence | null>(null);
   const largeur = MARGE_G + TRANCHES * COL;
@@ -57,6 +58,7 @@ const ProfilAffluenceSemaine: React.FC<Props> = ({ evenements }) => {
   return (
     <BlocTableauDeBord
       id="profil-affluence"
+      className={className}
       titre="Heures de forte affluence"
       resume={profil.source === 'resultats' ? `Vos ${profil.nombre} enchères, à l’heure des mises` : 'Créneaux par défaut'}
     >

@@ -56,7 +56,7 @@ const CamembertRepartition: React.FC<Props> = ({ id, titre, explication, parts, 
       {total === 0 ? (
         <p className="mt-2 text-sm text-muted">{vide}</p>
       ) : (
-        <div className={etiquettes ? 'mt-1 flex flex-col items-center gap-1' : 'mt-2 flex flex-wrap items-center gap-3'}>
+        <div className={etiquettes ? 'mt-1 flex flex-col items-center gap-1' : 'my-auto flex flex-wrap items-center gap-3 py-2'}>
           {etiquettes && (
             <p className="min-h-5 text-center text-sm" data-testid="camembert-detail" aria-live="off">
               {detail ?? 'Survolez ou focalisez une part pour lire son détail.'}
