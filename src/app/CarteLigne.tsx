@@ -10,6 +10,7 @@ import {
 import { themesPrincipaux } from '../lib/themes';
 import { tagsDeCarte } from '../lib/tagsCarte';
 import EditeurThemes from './EditeurThemes';
+import { imageAnonyme } from '../lib/imageCarte';
 
 const CLASSE_CHAMP = 'min-h-11 w-full rounded border border-line bg-ink px-3';
 const CLASSE_PETIT_BOUTON = 'inline-flex min-h-11 cursor-pointer items-center rounded border border-line bg-ink-2 px-3 text-sm';
@@ -31,6 +32,30 @@ const Etiquette: React.FC<{ texte: string }> = ({ texte }) => (
   <span className="block text-sm text-muted min-[600px]:hidden">{texte}</span>
 );
 
+/**
+ * Visuel de la carte, en fondu dans une gouttière réservée à droite de la cellule du titre (Alexis, 2026-11-30) : aucun
+ * texte ne passe dessus (contraste inchangé), chargement paresseux (seules les lignes proches de l’écran), décoratif
+ * (`alt` vide, masqué aux lecteurs d’écran). Sans image ou après un échec de chargement, rien ne s’affiche.
+ */
+const ImageFondue: React.FC<{ image: string; onEchec: () => void }> = ({ image, onEchec }) => {
+  return (
+    <span aria-hidden="true" className="pointer-events-none absolute inset-y-1 right-1 w-16 overflow-hidden rounded">
+      <img
+        src={image}
+        alt=""
+        loading="lazy"
+        decoding="async"
+        referrerPolicy="no-referrer"
+        crossOrigin={imageAnonyme(image) ? 'anonymous' : undefined}
+        draggable={false}
+        onError={onEchec}
+        data-testid="image-carte"
+        className="h-full w-full object-cover object-top opacity-85 [mask-image:linear-gradient(to_left,var(--color-paper)_45%,transparent)]"
+      />
+    </span>
+  );
+};
+
 const CELLULE = 'block px-3 py-1 min-[600px]:table-cell min-[600px]:align-top min-[600px]:py-3';
 
 /** Ligne éditable du tableau de la Collection (T-308) : `tr` empilée sous 600 px. */
@@ -48,6 +73,9 @@ const CarteLigne: React.FC<Props> = ({ carte, onEdition: onEditionCarte, refLign
   };
 
   const [themesOuverts, setThemesOuverts] = useState(false);
+  // Adresse dont le chargement a échoué : ni visuel ni gouttière réservée pour elle (une nouvelle adresse est retentée).
+  const [imageEnEchec, setImageEnEchec] = useState<string | null>(null);
+  const image = carte.image && carte.image !== imageEnEchec ? carte.image : null;
   const favori = estFavori(carte);
   const choix = carte.choixFavori ?? null;
   // Choix pas encore envoyé au site : il le sera par le lot « Favoris » (« Lancer »).
@@ -69,7 +97,8 @@ const CarteLigne: React.FC<Props> = ({ carte, onEdition: onEditionCarte, refLign
       ref={refLigne}
       className="block border-b border-line py-2 hover:bg-(--surface-survol) min-[600px]:table-row min-[600px]:py-0"
     >
-      <td className={`${CELLULE} min-w-0 break-words`}>
+      <td className={`${CELLULE} relative min-w-0 break-words ${image ? 'pr-20' : ''}`}>
+        {image && <ImageFondue key={image} image={image} onEchec={() => setImageEnEchec(image)} />}
         <p className="font-medium break-words">
           {carte.url ? (
             <a className="underline" href={carte.url} target="_blank" rel="noreferrer noopener">{carte.titre}</a>

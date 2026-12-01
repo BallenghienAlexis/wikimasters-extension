@@ -1276,3 +1276,35 @@ describe('ordonnanceur — doublons répartis sur plusieurs pages (2026-11-24)',
     expect(resumer(r.collection.cartes).doublons).toBe(1);
   });
 });
+
+describe('ordonnanceur — image des cartes (card.image_url, 2026-11-30)', () => {
+  const IMAGE = 'https://www.wiki-masters.com/cartes/carte-fictive.webp';
+  const avecImage = (n: number, card: Record<string, unknown>) => ({ ...exemplaire(n), card: { ...exemplaire(n).card, ...card } });
+  const site = (exemplaires: unknown[]) => (chemin: string): ReponseApi => {
+    if (chemin.includes('/stats')) return { statut: 200, json: statsJson(exemplaires.length) };
+    return { statut: 200, json: { collection: exemplaires } };
+  };
+
+  it('donne l’image à une carte nouvelle et à une carte déjà connue', async () => {
+    const b = banc(site([avecImage(1, { image_url: IMAGE }), avecImage(2, { image_url: IMAGE })]), collectionDe([carteLocale(2)]));
+    const r = await synchroniser({ ...b.deps, maxPrix: 0 });
+    expect(r.collection.cartes.find((c) => c.id === idCarte(1))?.image).toBe(IMAGE);
+    expect(r.collection.cartes.find((c) => c.id === idCarte(2))?.image).toBe(IMAGE);
+  });
+
+  it('oublie l’image quand le site la masque (hide_image) ou la retire', async () => {
+    const b = banc(site([avecImage(1, { image_url: IMAGE, hide_image: true }), avecImage(2, {})]), collectionDe([carteLocale(1, { image: IMAGE }), carteLocale(2, { image: IMAGE })]));
+    const r = await synchroniser({ ...b.deps, maxPrix: 0 });
+    expect(r.collection.cartes.every((c) => c.image === undefined)).toBe(true);
+  });
+
+  it('note au journal l’hôte d’une image refusée, une seule fois, sans le chemin', async () => {
+    const refusee = 'https://images.exemple.invalid/chemin-prive/x.png';
+    const b = banc(site([avecImage(1, { image_url: refusee }), avecImage(2, { image_url: refusee })]));
+    await synchroniser({ ...b.deps, maxPrix: 0 });
+    const lignes = b.journal.filter((l) => l.includes('images.exemple.invalid'));
+    expect(lignes.length).toBeGreaterThanOrEqual(1);
+    expect(new Set(lignes).size).toBe(1);
+    expect(b.journal.join('\n')).not.toContain('chemin-prive');
+  });
+});
