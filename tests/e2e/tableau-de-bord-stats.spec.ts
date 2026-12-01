@@ -58,12 +58,21 @@ test.describe('Tableau de bord : priorités et statistiques', () => {
     await expect(ventes).toContainText('Caillou fictif');
   });
 
+  test('bloc Ventes : suivi jamais lu, aucun chiffre affirmé', async ({ pageCollection }) => {
+    await chargerCartes(pageCollection, CARTES);
+    await allerA(pageCollection, 'tableau-de-bord');
+    const ventes = pageCollection.getByTestId('stats-ventes');
+    await expect(ventes.getByTestId('ventes-non-lues')).toBeVisible();
+    await expect(ventes).not.toContainText('Toutes les places prises');
+    await expect(pageCollection.getByTestId('priorites')).not.toContainText('d’enchère');
+  });
+
   test('bloc Collection en chiffres : raretés et cartes les plus chères', async ({ pageCollection }) => {
     await ouvrir(pageCollection);
     const bloc = pageCollection.getByTestId('stats-collection');
     const lignes = bloc.getByTestId('table-raretes').locator('tbody tr');
     await expect(lignes).toHaveCount(3);
-    await expect(lignes.first()).toContainText('L · Légendaire');
+    await expect(lignes.first().locator('th')).toHaveText('L');
     await expect(bloc.getByTestId('plus-cheres').locator('li').first()).toContainText('Phénix fictif');
     await expect(bloc).toContainText('Prix connu pour 3 cartes sur 4');
   });

@@ -1,14 +1,15 @@
 import React from 'react';
-import { NOMS_RARETES, type StatistiquesCollection } from '../lib/statistiques';
+import { formaterNombre as nombre, type StatistiquesCollection } from '../lib/statistiques';
 import BlocTableauDeBord from './BlocTableauDeBord';
-import ChiffreBloc, { nombre } from './ChiffreBloc';
+import ChiffreBloc from './ChiffreBloc';
 
 interface Props {
   stats: StatistiquesCollection;
   className?: string;
 }
 
-const nomRarete = (r: string): string => (r === '?' ? 'Inconnue' : `${r} · ${NOMS_RARETES[r] ?? r}`);
+// Code du site seul, comme dans la Collection : les noms complets des raretés ne sont pas relevés.
+const nomRarete = (r: string): string => (r === '?' ? 'Inconnue' : r);
 
 /**
  * Collection en chiffres : valeur moyenne et médiane, concentration de la valeur, doublons, favoris ; répartition par rareté
@@ -26,7 +27,7 @@ const StatsCollection: React.FC<Props> = ({ stats: s, className = '' }) => (
       <ChiffreBloc libelle="Valeur médiane" valeur={s.valeurMediane === null ? null : nombre(s.valeurMediane)} detail="par carte" />
       <ChiffreBloc libelle="Poids du top 10" valeur={s.concentrationTop10 === null ? null : `${s.concentrationTop10}\u00a0%`} detail="de la valeur totale" />
       <ChiffreBloc libelle="Doublons" valeur={nombre(s.doublons.exemplairesEnTrop)} detail={`exemplaires en trop sur ${s.doublons.cartes} carte${s.doublons.cartes > 1 ? 's' : ''}`} />
-      <ChiffreBloc libelle="Favoris" valeur={nombre(s.favoris)} detail="verrouillés sur le site" />
+      <ChiffreBloc libelle="Favoris" valeur={nombre(s.favoris)} detail="étoile du site ou choix manuel" />
     </div>
     <div className="mt-3 grid grid-cols-1 gap-3 lg:grid-cols-2">
       <div className="min-w-0">
@@ -40,7 +41,7 @@ const StatsCollection: React.FC<Props> = ({ stats: s, className = '' }) => (
               <tr className="text-left text-xs text-muted">
                 <th scope="col" className="py-1 font-normal">Rareté</th>
                 <th scope="col" className="py-1 pl-2 text-right font-normal">Cartes</th>
-                <th scope="col" className="py-1 pl-2 text-right font-normal">Ex.</th>
+                <th scope="col" className="py-1 pl-2 text-right font-normal"><span aria-hidden="true">Ex.</span><span className="sr-only">Exemplaires</span></th>
                 <th scope="col" className="py-1 pl-2 font-normal">Part de la valeur</th>
               </tr>
             </thead>

@@ -7,10 +7,13 @@ interface Props {
   detail?: string;
 }
 
-/** Petit chiffre d’un bloc du Tableau de bord (statistiques secondaires) : valeur en gras, libellé et détail discrets. */
+/**
+ * Petit chiffre d’un bloc du Tableau de bord (statistiques secondaires) : valeur en gras, libellé et détail discrets.
+ * Libellé et détail passent à la ligne plutôt que d’être coupés (lisibles au toucher et au clavier, sans infobulle).
+ */
 const ChiffreBloc: React.FC<Props> = ({ libelle, valeur, detail }) => (
   <div data-testid="chiffre" className="min-w-0 rounded border border-line bg-ink px-2 py-1.5">
-    <p className="truncate text-xs text-muted">{libelle}</p>
+    <p className="break-words text-xs text-muted">{libelle}</p>
     <p className="text-lg font-bold leading-tight">
       {valeur === null ? (
         <>
@@ -21,11 +24,8 @@ const ChiffreBloc: React.FC<Props> = ({ libelle, valeur, detail }) => (
         valeur
       )}
     </p>
-    {detail && <p className="truncate text-xs text-muted" title={detail}>{detail}</p>}
+    {detail && <p className="break-words text-xs text-muted">{detail}</p>}
   </div>
 );
 
 export default ChiffreBloc;
-
-/** « 12 345 » (espace fine insécable). */
-export const nombre = (n: number): string => n.toLocaleString('fr-FR');

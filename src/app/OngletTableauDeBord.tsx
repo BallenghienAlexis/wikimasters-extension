@@ -1,8 +1,8 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { collectionVide, type Collection } from '../lib/collection';
-import { chargerCollection, chargerIgnorees, chargerPreferences, chargerSuiviVentes, ecouterCollection, ecouterIgnorees, ecouterSuiviVentes } from '../lib/stockage';
+import { chargerCollection, chargerIgnorees, chargerPreferences, chargerRelanceVentes, chargerSuiviVentes, ecouterCollection, ecouterIgnorees, ecouterRelanceVentes, ecouterSuiviVentes } from '../lib/stockage';
 import { priorites as prioritesDe, statistiquesCollection, statistiquesVentes } from '../lib/statistiques';
-import { encheresEnCours, suiviVide, type SuiviVentes } from '../lib/ventes';
+import { suiviVide, type SuiviVentes } from '../lib/ventes';
 import { calculerTableauDeBord, lignesSante as lignesSanteDe, type ContexteTableauDeBord, type LigneSante } from '../lib/tableauDeBord';
 import { peremptionPrixMs } from '../lib/ordonnanceur';
 import { plafondDefausse, preferencesParDefaut, type Preferences } from '../lib/tri';
@@ -47,6 +47,7 @@ const OngletTableauDeBord: React.FC<Props> = ({ cacheWiki }) => {
   const [nbIgnorees, setNbIgnorees] = useState(0);
   const graphiques = useDonneesGraphiques();
   const [suivi, setSuivi] = useState<SuiviVentes>(suiviVide);
+  const [relanceActive, setRelanceActive] = useState(false);
 
   useEffect(() => {
     void chargerPreferences().then(setPreferences).catch(() => undefined);
@@ -61,7 +62,11 @@ const OngletTableauDeBord: React.FC<Props> = ({ cacheWiki }) => {
     const relireSuivi = (): void => void chargerSuiviVentes().then(setSuivi).catch(() => undefined);
     relireSuivi();
     const arretSuivi = ecouterSuiviVentes(relireSuivi);
+    const relireRelance = (): void => void chargerRelanceVentes().then(setRelanceActive).catch(() => undefined);
+    relireRelance();
+    const arretRelance = ecouterRelanceVentes(relireRelance);
     return () => {
+      arretRelance();
       arretSuivi();
       arretIgnorees();
       arretCollection();
@@ -118,23 +123,24 @@ const OngletTableauDeBord: React.FC<Props> = ({ cacheWiki }) => {
     [collection.cartes],
   );
   const statsVentes = useMemo(
-    () => statistiquesVentes(suivi.actives, suivi.terminees, suivi.max, synchro.maintenant),
+    () => statistiquesVentes(suivi, synchro.maintenant),
     [suivi, synchro.maintenant],
   );
-  const listePriorites = useMemo(() => {
-    const maintenant = synchro.maintenant;
-    const enCours = encheresEnCours(suivi.actives, maintenant);
-    return prioritesDe({
-      synchro: { activee: synchro.activee, etat: tableau.sante.pastille, derniereTerminee: synchro.derniere },
-      ecarts: tableau.ecarts,
-      sansTheme: tableau.sansTheme,
-      prixPerimes: perimes,
-      ignorees: nbIgnorees,
-      // Suivi jamais lu (aucune lecture réussie) : rien n’est affirmé sur les places d’enchère.
-      encheres: suivi.releveLe === 0 ? null : { enCours: enCours.length, max: suivi.max, prochaineFin: enCours.length === 0 ? null : Math.min(...enCours.map((v) => v.finLe)) },
-      maintenant,
-    });
-  }, [synchro, tableau, perimes, nbIgnorees, suivi]);
+  const listePriorites = useMemo(
+    () =>
+      prioritesDe({
+        synchro: { activee: synchro.activee, etat: tableau.sante.pastille, derniereTerminee: synchro.derniere },
+        ecarts: tableau.ecarts,
+        sansTheme: tableau.sansTheme,
+        prixPerimes: perimes,
+        ignorees: nbIgnorees,
+        // Suivi jamais lu (aucune lecture réussie) : rien n’est affirmé sur les places d’enchère.
+        encheres: statsVentes.suiviLu ? { enCours: statsVentes.enCours, max: statsVentes.max, prochaineFin: statsVentes.prochaineFin } : null,
+        relanceActive,
+        maintenant: synchro.maintenant,
+      }),
+    [synchro, tableau, perimes, nbIgnorees, statsVentes, relanceActive],
+  );
 
   // Avant la lecture du stockage, les chiffres partent de 0 : le compteur défile ensuite jusqu’à la valeur (D-61).
   const v = (n: number | null): number | null => (chargee ? n : 0);

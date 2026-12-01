@@ -6,10 +6,12 @@
  * Trois sorties :
  * - `priorites` : ce qui demande une action, du plus urgent au moins urgent, chaque point avec son lien d’onglet ;
  * - `statistiquesCollection` : répartition par rareté, cartes les plus chères, concentration de la valeur, doublons ;
- * - `statistiquesVentes` : enchères en cours et bilan des enchères terminées connues (taux de vente, recette, multiple).
+ * - `statistiquesVentes` : enchères en cours et bilan des enchères terminées connues (taux de vente, recette, meilleure vente).
+ *   L’analyse fine des enchères (durée, prix de départ et de fin, rythme) reste au profil d’affluence.
  */
 import { estFavori, excedent, type Carte } from './collection'
-import { encheresEnCours, issueDe, type VenteActive, type VenteTerminee } from './ventes'
+import { RARETES } from './lecteur'
+import { encheresEnCours, issueDe, type SuiviVentes, type VenteTerminee } from './ventes'
 
 /* ───────────── Priorités ───────────── */
 
@@ -34,6 +36,8 @@ export interface EntreePriorites {
   ignorees: number
   /** Enchères réellement en cours et maximum du site (`null` : suivi jamais lu). */
   encheres: { enCours: number; max: number | null; prochaineFin: number | null } | null
+  /** Relance automatique des mises en vente activée : les places libres se remplissent seules, simple information. */
+  relanceActive: boolean
   maintenant: number
 }
 
@@ -71,7 +75,12 @@ export function priorites(e: EntreePriorites): Priorite[] {
   }
   if (e.encheres !== null && e.encheres.max !== null && e.encheres.enCours < e.encheres.max) {
     const libres = e.encheres.max - e.encheres.enCours
-    sortie.push({ id: 'places-libres', niveau: 'action', symbole: '!', texte: `${accord(libres, 'place d’enchère libre', 'places d’enchère libres')} sur ${e.encheres.max}`, lien: { libelle: 'Mise en vente', href: '#mise-en-vente' } })
+    const texte = `${accord(libres, 'place d’enchère libre', 'places d’enchère libres')} sur ${e.encheres.max}`
+    sortie.push(
+      e.relanceActive
+        ? { id: 'places-libres', niveau: 'info', symbole: '○', texte: `${texte} (relance automatique active)`, lien: { libelle: 'Mise en vente', href: '#mise-en-vente' } }
+        : { id: 'places-libres', niveau: 'action', symbole: '!', texte, lien: { libelle: 'Mise en vente', href: '#mise-en-vente' } },
+    )
   }
   if (e.prixPerimes > 0) {
     sortie.push({ id: 'prix-perimes', niveau: 'info', symbole: '○', texte: `${accord(e.prixPerimes, 'prix à rafraîchir', 'prix à rafraîchir')} (relevé ancien)`, lien: { libelle: 'Synchro', href: '#synchro' } })
@@ -85,7 +94,10 @@ export function priorites(e: EntreePriorites): Priorite[] {
   return sortie.sort((a, b) => ORDRE[a.niveau] - ORDRE[b.niveau])
 }
 
-/** « 45 min », « 3 h 05 », « 2 j ». */
+/**
+ * « 45 min », « 3 h 05 », « 2 j » : durée arrondie à la minute, pour un tableau qui ne se rafraîchit pas chaque seconde
+ * (`formaterDecompte` de `ventes.ts` donne les secondes, pour le décompte en direct de l’onglet Mise en vente).
+ */
 export function dureeCourte(ms: number): string {
   const minutes = Math.max(1, Math.ceil(ms / 60_000))
   if (minutes < 60) return `${minutes}\u00a0min`
@@ -96,11 +108,6 @@ export function dureeCourte(ms: number): string {
 
 /* ───────────── Collection ───────────── */
 
-/** Raretés du site, de la plus rare à la plus commune (codes de `rarityCounts`). */
-export const ORDRE_RARETES: readonly string[] = ['L', 'UR', 'SR', 'R', 'PC', 'C']
-/** Noms affichés à côté du code (supposés, le site n’affiche que le code dans ses réponses). */
-export const NOMS_RARETES: Readonly<Record<string, string>> = { L: 'Légendaire', UR: 'Ultra rare', SR: 'Super rare', R: 'Rare', PC: 'Peu commune', C: 'Commune' }
-
 export interface LigneRarete {
   /** Code de rareté, ou `?` pour une rareté inconnue. */
   rarete: string
@@ -110,8 +117,6 @@ export interface LigneRarete {
   valeur: number | null
   /** Part de la valeur estimée totale (0 à 100, entier) ; `null` sans valeur. */
   partValeur: number | null
-  /** Cartes de cette rareté sans prix connu. */
-  sansPrix: number
 }
 
 export interface CarteChere {
@@ -146,17 +151,17 @@ const mediane = (valeurs: readonly number[]): number | null => {
   return tri.length % 2 === 1 ? tri[m]! : Math.round((tri[m - 1]! + tri[m]!) / 2)
 }
 
+/** Répartition par rareté (codes du site, du plus rare au plus commun : `RARETES`), rareté inconnue en dernier (`?`). */
 export function statistiquesCollection(cartes: readonly Carte[]): StatistiquesCollection {
   const lignes = new Map<string, LigneRarete>()
-  for (const r of ORDRE_RARETES) lignes.set(r, { rarete: r, cartes: 0, exemplaires: 0, valeur: null, partValeur: null, sansPrix: 0 })
+  for (const r of RARETES) lignes.set(r, { rarete: r, cartes: 0, exemplaires: 0, valeur: null, partValeur: null })
   let total = 0
   for (const c of cartes) {
-    const cle = c.rarete !== null && ORDRE_RARETES.includes(c.rarete) ? c.rarete : '?'
-    const ligne = lignes.get(cle) ?? { rarete: cle, cartes: 0, exemplaires: 0, valeur: null, partValeur: null, sansPrix: 0 }
+    const cle = c.rarete !== null && RARETES.includes(c.rarete) ? c.rarete : '?'
+    const ligne = lignes.get(cle) ?? { rarete: cle, cartes: 0, exemplaires: 0, valeur: null, partValeur: null }
     ligne.cartes += 1
     ligne.exemplaires += c.quantite
-    if (c.valeurMarchande === null) ligne.sansPrix += 1
-    else {
+    if (c.valeurMarchande !== null) {
       ligne.valeur = (ligne.valeur ?? 0) + c.valeurMarchande * c.quantite
       total += c.valeurMarchande * c.quantite
     }
@@ -191,9 +196,14 @@ export function statistiquesCollection(cartes: readonly Carte[]): StatistiquesCo
 /* ───────────── Ventes ───────────── */
 
 export interface StatistiquesVentes {
+  /** Au moins une lecture réussie du suivi des ventes ; sinon aucun chiffre n’est affirmé. */
+  suiviLu: boolean
   /** Enchères réellement en cours (fin non dépassée). */
   enCours: number
+  /** Maximum d’enchères simultanées du site ; `null` s’il est inconnu. */
   max: number | null
+  /** Places libres (maximum moins enchères en cours, jamais négatif) ; `null` si le maximum est inconnu. */
+  placesLibres: number | null
   /** Somme des prix actuels des enchères en cours (mise la plus haute, ou prix de départ). */
   valeurEnCours: number
   /** Enchères en cours qui ont reçu au moins une mise. */
@@ -206,22 +216,22 @@ export interface StatistiquesVentes {
   tauxVente: number | null
   /** Somme des prix finaux des ventes. */
   recette: number
-  /** Prix final moyen ÷ prix de départ, sur les ventes (1 décimale) ; `null` sans vente. */
-  multipleMoyen: number | null
   meilleure: { titre: string; prixFinal: number } | null
   annulees: number
 }
 
-export function statistiquesVentes(actives: readonly VenteActive[], terminees: readonly VenteTerminee[], max: number | null, maintenant: number): StatistiquesVentes {
-  const enCours = encheresEnCours(actives, maintenant)
-  const issues = terminees.map((v) => ({ v, issue: issueDe(v) }))
+export function statistiquesVentes(suivi: Pick<SuiviVentes, 'releveLe' | 'max' | 'actives' | 'terminees'>, maintenant: number): StatistiquesVentes {
+  const { max } = suivi
+  const enCours = encheresEnCours(suivi.actives, maintenant)
+  const issues = suivi.terminees.map((v) => ({ v, issue: issueDe(v) }))
   const comptees = issues.filter((x) => x.issue !== 'annulee')
   const vendues = comptees.filter((x): x is { v: VenteTerminee & { prixFinal: number }; issue: 'vendue' } => x.issue === 'vendue' && x.v.prixFinal !== null)
-  const multiples = vendues.filter((x) => x.v.prixDepart > 0).map((x) => x.v.prixFinal / x.v.prixDepart)
   const meilleure = vendues.reduce<{ titre: string; prixFinal: number } | null>((m, x) => (m === null || x.v.prixFinal > m.prixFinal ? { titre: x.v.titre, prixFinal: x.v.prixFinal } : m), null)
   return {
+    suiviLu: suivi.releveLe > 0,
     enCours: enCours.length,
     max,
+    placesLibres: max === null ? null : Math.max(0, max - enCours.length),
     valeurEnCours: enCours.reduce((s, v) => s + v.prixActuel, 0),
     avecMise: enCours.filter((v) => v.avecMise).length,
     prochaineFin: enCours.length === 0 ? null : Math.min(...enCours.map((v) => v.finLe)),
@@ -229,8 +239,10 @@ export function statistiquesVentes(actives: readonly VenteActive[], terminees: r
     vendues: vendues.length,
     tauxVente: comptees.length === 0 ? null : Math.round((vendues.length * 100) / comptees.length),
     recette: vendues.reduce((s, x) => s + x.v.prixFinal, 0),
-    multipleMoyen: multiples.length === 0 ? null : Math.round((multiples.reduce((s, m) => s + m, 0) / multiples.length) * 10) / 10,
     meilleure,
     annulees: issues.length - comptees.length,
   }
 }
+
+/** « 12 345 » (séparateur de milliers français). */
+export const formaterNombre = (n: number): string => n.toLocaleString('fr-FR')

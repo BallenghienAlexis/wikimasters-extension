@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Carte } from '../../src/lib/collection'
 import { dureeCourte, priorites, statistiquesCollection, statistiquesVentes, type EntreePriorites } from '../../src/lib/statistiques'
-import type { VenteActive, VenteTerminee } from '../../src/lib/ventes'
+import { suiviVide, type SuiviVentes, type VenteActive, type VenteTerminee } from '../../src/lib/ventes'
 
 // Données fictives uniquement.
 const carte = (id: string, extra: Partial<Carte> = {}): Carte => ({
@@ -32,6 +32,7 @@ const entree = (extra: Partial<EntreePriorites> = {}): EntreePriorites => ({
   prixPerimes: 0,
   ignorees: 0,
   encheres: null,
+  relanceActive: false,
   maintenant: MAINTENANT,
   ...extra,
 })
@@ -66,6 +67,13 @@ describe('priorites', () => {
     expect(priorites(entree({ encheres: { enCours: 2, max: null, prochaineFin: null } }))).toEqual([])
   })
 
+  it('relance automatique active : les places libres ne sont qu’une information', () => {
+    const l = priorites(entree({ relanceActive: true, sansTheme: 1, encheres: { enCours: 4, max: 5, prochaineFin: null } }))
+    const libres = l.find((p) => p.id === 'places-libres')!
+    expect(libres).toMatchObject({ niveau: 'info', texte: '1\u00a0place d’enchère libre sur 5 (relance automatique active)' })
+    expect(libres.symbole).not.toBe('!')
+  })
+
   it('accorde au singulier et au pluriel, chaque point a un lien d’onglet', () => {
     const l = priorites(entree({ ignorees: 1, prixPerimes: 4, ecarts: 1 }))
     expect(l.find((p) => p.id === 'ignorees')!.texte).toBe('1\u00a0action ignorée jusqu’à la prochaine synchro')
@@ -96,7 +104,7 @@ describe('statistiquesCollection', () => {
   it('répartit par rareté, de la plus rare à la plus commune, inconnue en dernier', () => {
     expect(s.parRarete.map((l) => l.rarete)).toEqual(['L', 'SR', 'C', '?'])
     const c = s.parRarete.find((l) => l.rarete === 'C')!
-    expect(c).toMatchObject({ cartes: 2, exemplaires: 5, valeur: 6, sansPrix: 1 })
+    expect(c).toMatchObject({ cartes: 2, exemplaires: 5, valeur: 6 })
     // Total = 500 + 6 + 40 + 10 = 556 : la part de L est 90 %.
     expect(s.parRarete[0]!.partValeur).toBe(90)
   })
@@ -132,33 +140,45 @@ describe('statistiquesVentes', () => {
   const terminee = (id: string, extra: Partial<VenteTerminee> = {}): VenteTerminee => ({
     id, titre: id, rarete: 'C', prixDepart: 10, prixFinal: null, creeLe: MAINTENANT - 3 * HEURE, finLe: MAINTENANT - 2 * HEURE, ...extra,
   })
+  const suivi = (extra: Partial<SuiviVentes> = {}): SuiviVentes => ({ ...suiviVide(), releveLe: MAINTENANT - MIN, max: null, ...extra })
 
   it('enchères en cours : terminées ignorées, valeur en jeu, mises, prochaine fin', () => {
     const s = statistiquesVentes(
-      [active('a', { prixActuel: 30, avecMise: true, finLe: MAINTENANT + 10 * MIN }), active('b'), active('c', { finLe: MAINTENANT - MIN })],
-      [],
-      5,
+      suivi({ max: 5, actives: [active('a', { prixActuel: 30, avecMise: true, finLe: MAINTENANT + 10 * MIN }), active('b'), active('c', { finLe: MAINTENANT - MIN })] }),
       MAINTENANT,
     )
-    expect(s).toMatchObject({ enCours: 2, max: 5, valeurEnCours: 40, avecMise: 1, prochaineFin: MAINTENANT + 10 * MIN })
+    expect(s).toMatchObject({ suiviLu: true, enCours: 2, max: 5, placesLibres: 3, valeurEnCours: 40, avecMise: 1, prochaineFin: MAINTENANT + 10 * MIN })
     expect(s.tauxVente).toBeNull()
     expect(s.meilleure).toBeNull()
   })
 
   it('bilan des terminées : taux, recette, multiple, meilleure vente, annulées à part', () => {
     const s = statistiquesVentes(
-      [],
-      [
-        terminee('v1', { statut: 'vendue', prixFinal: 30 }),
-        terminee('v2', { prixFinal: 15 }),
-        terminee('n1', { statut: 'non-vendue' }),
-        terminee('x1', { statut: 'annulee' }),
-      ],
-      null,
+      suivi({
+        terminees: [
+          terminee('v1', { statut: 'vendue', prixFinal: 30 }),
+          terminee('v2', { prixFinal: 15 }),
+          terminee('n1', { statut: 'non-vendue' }),
+          terminee('x1', { statut: 'annulee' }),
+        ],
+      }),
       MAINTENANT,
     )
-    expect(s).toMatchObject({ terminees: 3, vendues: 2, tauxVente: 67, recette: 45, multipleMoyen: 2.3, annulees: 1 })
+    expect(s).toMatchObject({ terminees: 3, vendues: 2, tauxVente: 67, recette: 45, annulees: 1 })
     expect(s.meilleure).toEqual({ titre: 'v1', prixFinal: 30 })
     expect(s.prochaineFin).toBeNull()
+  })
+
+  it('maximum du site inconnu : places libres inconnues, jamais « toutes prises »', () => {
+    const s = statistiquesVentes(suivi({ max: null, actives: [active('a')] }), MAINTENANT)
+    expect(s).toMatchObject({ suiviLu: true, enCours: 1, max: null, placesLibres: null })
+    // Plus d’enchères listées que le maximum : jamais de nombre négatif.
+    expect(statistiquesVentes(suivi({ max: 1, actives: [active('a'), active('b')] }), MAINTENANT).placesLibres).toBe(0)
+  })
+
+  it('suivi jamais lu : rien n’est affirmé', () => {
+    const s = statistiquesVentes(suiviVide(), MAINTENANT)
+    expect(s.suiviLu).toBe(false)
+    expect(s.placesLibres).toBeNull()
   })
 })
