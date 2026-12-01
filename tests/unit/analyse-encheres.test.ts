@@ -84,6 +84,14 @@ describe('modèle : valeur captée par heure d’enchère exposée (2026-11-30)'
     expect(niveauAffluence(le(10, 13, 30), ev)).toBe('creux-profond') // exposé, sans aucune mise
   })
 
+  it('un tableau modifié sur place après un premier calcul est recalculé', () => {
+    const ev: EvenementVente[] = []
+    for (let j = 2; j < 7; j++) for (let k = 0; k < 4; k++) ev.push(detaillee(le(j, 18) + k, 60, 10, [[le(j, 18, 40), le(j, 18, 45), 20]]))
+    expect(estHeureForte(le(9, 10, 30), ev)).toBe(false)
+    for (let j = 2; j < 7; j++) for (let k = 0; k < 4; k++) ev.push(detaillee(le(j, 10) + k, 60, 10, [[le(j, 10, 40), le(j, 10, 45), 90]]))
+    expect(estHeureForte(le(9, 10, 30), ev)).toBe(true)
+  })
+
   it('lissage : une seule mise chanceuse sur peu de temps d’enchère ne passe pas devant un créneau régulier', () => {
     const ev: EvenementVente[] = []
     for (let j = 2; j < 7; j++) for (let k = 0; k < 4; k++) ev.push(detaillee(le(j, 18) + k, 60, 10, [[le(j, 18, 40), le(j, 18, 45), 20]]))

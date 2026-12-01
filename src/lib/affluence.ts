@@ -277,6 +277,9 @@ export function tauxLisses(contributions: readonly (readonly ContributionCreneau
 
 /** Mesure des créneaux de la règle (semaine ou week-end, heure), calculée une fois par tableau d’évènements. */
 interface MesureCreneaux {
+  /** Longueur et dernier instant du tableau au calcul : un tableau modifié sur place est recalculé. */
+  longueur: number;
+  dernier: number | undefined;
   resultats: number;
   contributions: ContributionCreneau[][];
   taux: (number | null)[][];
@@ -285,13 +288,14 @@ interface MesureCreneaux {
 
 /**
  * Cache par tableau d’évènements : `estHeureForte` est appelé des centaines de fois avec le même tableau (profil de la
- * semaine, empiètement d’une durée). Les tableaux d’évènements ne sont jamais modifiés sur place (toujours recopiés).
+ * semaine, empiètement d’une durée). Les tableaux d’évènements sont recopiés, jamais modifiés sur place ; par prudence, un
+ * tableau dont la longueur ou le dernier instant a changé est recalculé.
  */
 const cacheMesures = new WeakMap<readonly EvenementVente[], MesureCreneaux>();
 
 function mesureDe(tous: readonly EvenementVente[]): MesureCreneaux {
   const deja = cacheMesures.get(tous);
-  if (deja !== undefined) return deja;
+  if (deja !== undefined && deja.longueur === tous.length && deja.dernier === tous[tous.length - 1]?.at) return deja;
   const resultats = tous.filter((e) => e.type === 'resultat');
   const contributions = contributionsParCreneau(resultats);
   const taux = tauxLisses(contributions, JOURS_MIN_CRENEAU);
@@ -299,7 +303,7 @@ function mesureDe(tous: readonly EvenementVente[]): MesureCreneaux {
   const utilises = taux.flatMap((l, t) => l.filter((v, h): v is number => v !== null && contributions[t]![h]!.gain > 0)).sort((a, b) => b - a);
   const seuil = utilises.length === 0 ? Infinity : utilises[Math.max(0, Math.ceil(utilises.length / 4) - 1)]!;
   const fortes = taux.map((l, t) => l.map((v, h) => v !== null && contributions[t]![h]!.gain > 0 && v >= seuil));
-  const mesure = { resultats: resultats.length, contributions, taux, fortes };
+  const mesure = { longueur: tous.length, dernier: tous[tous.length - 1]?.at, resultats: resultats.length, contributions, taux, fortes };
   cacheMesures.set(tous, mesure);
   return mesure;
 }
