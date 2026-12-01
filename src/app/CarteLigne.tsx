@@ -33,13 +33,13 @@ const Etiquette: React.FC<{ texte: string }> = ({ texte }) => (
 );
 
 /**
- * Visuel de la carte, en fondu dans une gouttière réservée à droite de la cellule du titre (Alexis, 2026-11-30) : aucun
+ * Visuel de la carte, en fondu dans une gouttière réservée à droite de la cellule du titre, large de 6 à 15 rem selon l’écran (Alexis, 2026-11-30, élargie le 2026-12-01) : aucun
  * texte ne passe dessus (contraste inchangé), chargement paresseux (seules les lignes proches de l’écran), décoratif
  * (`alt` vide, masqué aux lecteurs d’écran). Sans image ou après un échec de chargement, rien ne s’affiche.
  */
 const ImageFondue: React.FC<{ image: string; onEchec: () => void }> = ({ image, onEchec }) => {
   return (
-    <span aria-hidden="true" className="pointer-events-none absolute inset-y-1 right-1 w-16 overflow-hidden rounded">
+    <span aria-hidden="true" className="pointer-events-none absolute inset-y-1 right-1 w-(--largeur-image) overflow-hidden rounded">
       <img
         src={image}
         alt=""
@@ -50,7 +50,7 @@ const ImageFondue: React.FC<{ image: string; onEchec: () => void }> = ({ image, 
         draggable={false}
         onError={onEchec}
         data-testid="image-carte"
-        className="h-full w-full object-cover object-top opacity-85 [mask-image:linear-gradient(to_left,var(--color-paper)_45%,transparent)]"
+        className="h-full w-full object-cover object-center opacity-85 [mask-image:linear-gradient(to_left,var(--color-paper)_55%,transparent)]"
       />
     </span>
   );
@@ -97,7 +97,7 @@ const CarteLigne: React.FC<Props> = ({ carte, onEdition: onEditionCarte, refLign
       ref={refLigne}
       className="block border-b border-line py-2 hover:bg-(--surface-survol) min-[600px]:table-row min-[600px]:py-0"
     >
-      <td className={`${CELLULE} relative min-w-0 break-words ${image ? 'pr-20' : ''}`}>
+      <td className={`${CELLULE} relative min-w-0 break-words ${image ? '[--largeur-image:clamp(6rem,18vw,15rem)] pr-[calc(var(--largeur-image)+0.5rem)]' : ''}`}>
         {image && <ImageFondue key={image} image={image} onEchec={() => setImageEnEchec(image)} />}
         <p className="font-medium break-words">
           {carte.url ? (
