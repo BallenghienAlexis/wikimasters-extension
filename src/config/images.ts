@@ -14,9 +14,17 @@ export interface RegleHoteImage {
   anonyme: boolean;
 }
 
-/** Hôtes du site et de son stockage public : ils connaissent déjà la collection. Jamais une route `/api/`. */
+/** Chemin du site hors API (casse ignorée : `/API/` est refusé aussi). */
+const HORS_API = /^\/(?!api(?:\/|$))/i;
+
+/**
+ * Hôtes autorisés (décision d’Alexis du 2026-11-30, carte « Site, son stockage et Wikimedia ») : le site et son stockage
+ * public, qui connaissent déjà la collection, et les images de Wikimédia, demandées sans cookies. Toute modification
+ * de cette liste se reporte dans la directive `img-src` de `public/manifest.json` (test `image-carte.test.ts`).
+ */
 export const HOTES_IMAGE: readonly RegleHoteImage[] = [
-  { hote: 'www.wiki-masters.com', chemin: /^\/(?!api(?:\/|$))/, anonyme: false },
-  { hote: 'wiki-masters.com', chemin: /^\/(?!api(?:\/|$))/, anonyme: false },
+  { hote: 'www.wiki-masters.com', chemin: HORS_API, anonyme: false },
+  { hote: 'wiki-masters.com', chemin: HORS_API, anonyme: false },
   { hote: 'cyrxjeppjqsxxjayfrur.supabase.co', chemin: /^\/storage\/v1\/object\/public\//, anonyme: false },
+  { hote: 'upload.wikimedia.org', chemin: /^\/wikipedia\//, anonyme: true },
 ];

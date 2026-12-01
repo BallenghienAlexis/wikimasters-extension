@@ -6,7 +6,7 @@
   "permissions": ["storage", "unlimitedStorage"],
   "host_permissions": ["https://fr.wikipedia.org/*", "https://www.wikidata.org/*", "https://api.anthropic.com/*"],
   "content_security_policy": {
-    "extension_pages": "script-src 'self'; object-src 'self'"
+    "extension_pages": "script-src 'self'; object-src 'self'; img-src 'self' https://www.wiki-masters.com https://wiki-masters.com https://cyrxjeppjqsxxjayfrur.supabase.co https://upload.wikimedia.org"
   },
   "content_scripts": [
     {

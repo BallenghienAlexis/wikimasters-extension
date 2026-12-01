@@ -13,6 +13,9 @@ const THEMES = ['light', 'dark'] as const;
 
 const IMAGE = 'https://www.wiki-masters.com/cartes/loutre-fictive.svg';
 const CASSEE = 'https://www.wiki-masters.com/cartes/cassee.svg';
+const WIKIMEDIA = 'https://upload.wikimedia.org/wikipedia/commons/x/xx/Castor_fictif.svg';
+const HORS_LISTE = 'https://images.exemple.invalid/hors-liste.svg';
+const REDIRIGEE = 'https://www.wiki-masters.com/cartes/redirigee.svg';
 
 // Visuel fictif contrasté (pire cas pour la lisibilité : zones très claires et très sombres).
 const SVG = `<svg xmlns="http://www.w3.org/2000/svg" width="120" height="160" viewBox="0 0 120 160">
@@ -31,18 +34,43 @@ const CARTES = [
   },
   { id: 'C|Image cassée', titre: 'Image cassée', rarete: 'C', quantite: 1, image: CASSEE },
   { id: 'C|Sans image', titre: 'Sans image', rarete: 'C', quantite: 1 },
+  { id: 'C|Castor fictif', titre: 'Castor fictif', rarete: 'C', quantite: 1, image: WIKIMEDIA },
+  { id: 'C|Hors liste', titre: 'Hors liste', rarete: 'C', quantite: 1, image: HORS_LISTE },
+  { id: 'C|Redirigée', titre: 'Redirigée', rarete: 'C', quantite: 1, image: REDIRIGEE },
 ];
 
-async function servirImages(page: Page): Promise<string[]> {
-  const hotes: string[] = [];
-  page.on('request', (r) => {
+interface Suivi {
+  /** Hôtes qui ont répondu (une requête bloquée par la CSP n’en fait pas partie). */
+  hotes: string[];
+  /** Requêtes arrivées jusqu’au réseau pour l’hôte hors liste : il en faut zéro. */
+  horsListe: string[];
+  /** En-têtes de la requête de l’image Wikimédia (cookies, Origin). */
+  wikimedia: Record<string, string>[];
+}
+
+async function servirImages(page: Page): Promise<Suivi> {
+  const suivi: Suivi = { hotes: [], horsListe: [], wikimedia: [] };
+  page.on('response', (r) => {
     const url = new URL(r.url());
-    if (url.protocol === 'https:' || url.protocol === 'http:') hotes.push(url.hostname);
+    if (url.protocol === 'https:' || url.protocol === 'http:') suivi.hotes.push(url.hostname);
   });
   await page.context().route('https://www.wiki-masters.com/cartes/**', (route: Route) =>
-    route.request().url() === CASSEE ? route.abort() : route.fulfill({ status: 200, contentType: 'image/svg+xml', body: SVG }),
+    route.request().url() === CASSEE
+      ? route.abort()
+      : route.request().url() === REDIRIGEE
+        ? route.fulfill({ status: 302, headers: { location: HORS_LISTE } })
+        : route.fulfill({ status: 200, contentType: 'image/svg+xml', body: SVG }),
   );
-  return hotes;
+  await page.context().route('https://upload.wikimedia.org/**', async (route: Route) => {
+    suivi.wikimedia.push(await route.request().allHeaders());
+    await route.fulfill({ status: 200, contentType: 'image/svg+xml', body: SVG, headers: { 'access-control-allow-origin': '*' } });
+  });
+  // Ne doit jamais être demandé : l’adresse est hors de la liste, donc ni stockée ni chargée.
+  await page.context().route('https://images.exemple.invalid/**', (route: Route) => {
+    suivi.horsListe.push(route.request().url());
+    return route.fulfill({ status: 200, contentType: 'image/svg+xml', body: SVG });
+  });
+  return suivi;
 }
 
 const ligne = (page: Page, titre: string) => page.getByTestId('tableau-cartes').locator('tbody tr').filter({ hasText: titre });
@@ -72,16 +100,34 @@ test.describe('image des cartes dans la Collection', () => {
     expect(chevauche).toBe(false);
     await expect(ligne(pageCollection, 'Image cassée').getByTestId('image-carte')).toHaveCount(0);
     await expect(ligne(pageCollection, 'Sans image').getByTestId('image-carte')).toHaveCount(0);
+    await expect(ligne(pageCollection, 'Hors liste').getByTestId('image-carte')).toHaveCount(0);
+    // Une redirection du site vers un hôte hors liste est bloquée par la directive img-src du manifeste.
+    await expect(ligne(pageCollection, 'Redirigée').getByTestId('image-carte')).toHaveCount(0);
+  });
+
+  test('charge l’image de Wikimédia sans cookies (crossorigin anonyme)', async ({ pageCollection }) => {
+    const img = ligne(pageCollection, 'Castor fictif').getByTestId('image-carte');
+    await expect(img).toHaveAttribute('crossorigin', 'anonymous');
+    await expect.poll(() => img.evaluate((e: HTMLImageElement) => e.complete && e.naturalWidth > 0)).toBe(true);
+    await expect(ligne(pageCollection, 'Loutre fictive').getByTestId('image-carte')).not.toHaveAttribute('crossorigin', /.*/);
   });
 
   test('aucune image n’est demandée hors des hôtes autorisés', async ({ pageCollection }) => {
-    const hotes = await servirImages(pageCollection);
+    const suivi = await servirImages(pageCollection);
     await pageCollection.reload();
     await allerA(pageCollection, 'collection');
     await ouvrirBloc(pageCollection, 'liste-cartes');
     await expect(ligne(pageCollection, 'Loutre fictive').getByTestId('image-carte')).toBeVisible();
-    const autorises = new Set(['www.wiki-masters.com', 'fr.wikipedia.org', 'www.wikidata.org']);
-    expect([...new Set(hotes)].filter((h) => !autorises.has(h))).toEqual([]);
+    await expect(ligne(pageCollection, 'Castor fictif').getByTestId('image-carte')).toBeVisible();
+    const autorises = new Set(['www.wiki-masters.com', 'upload.wikimedia.org', 'fr.wikipedia.org', 'www.wikidata.org']);
+    await expect(ligne(pageCollection, 'Redirigée').getByTestId('image-carte')).toHaveCount(0);
+    expect(suivi.horsListe).toEqual([]);
+    expect([...new Set(suivi.hotes)].filter((h) => !autorises.has(h))).toEqual([]);
+    expect(suivi.wikimedia.length).toBeGreaterThan(0);
+    for (const entetes of suivi.wikimedia) {
+      expect(entetes.cookie).toBeUndefined();
+      expect(entetes.referer).toBeUndefined();
+    }
   });
 
   test('captures 375, 768, 1280, clair et sombre, avec focus du lien', async ({ pageCollection }) => {

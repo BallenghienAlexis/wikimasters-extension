@@ -5,6 +5,9 @@ const MAX_URL_IMAGE = 500;
 /** Paramètres d'une adresse signée ou personnelle : une telle adresse n'est jamais stockée. */
 const PARAMETRE_SENSIBLE = /[?&](?:token|sig|signature|key|apikey|auth|access_token|expires|x-amz-[^=&]*)=/i;
 
+/** Chemin qui pourrait être lu autrement par le serveur : barres doublées, barres ou antislashs encodés. */
+const CHEMIN_AMBIGU = /\/\/|%2f|%5c|\\/i;
+
 interface Analyse {
   url: URL;
   regle: RegleHoteImage | undefined;
@@ -23,8 +26,17 @@ function analyser(brut: unknown, regles: readonly RegleHoteImage[]): Analyse | n
  */
 export function adresseImage(brut: unknown, regles: readonly RegleHoteImage[] = HOTES_IMAGE): string | null {
   const a = analyser(brut, regles);
-  if (!a?.regle || !a.regle.chemin.test(a.url.pathname) || PARAMETRE_SENSIBLE.test(a.url.search)) return null;
-  return brut as string;
+  if (!a?.regle || PARAMETRE_SENSIBLE.test(a.url.search)) return null;
+  const chemin = a.url.pathname;
+  // Barres doublées ou encodées : un serveur qui les fusionne ou les décode verrait un autre chemin (`//api/`, `/%61pi/`).
+  if (CHEMIN_AMBIGU.test(chemin)) return null;
+  let decode: string;
+  try {
+    decode = decodeURIComponent(chemin);
+  } catch {
+    return null;
+  }
+  return a.regle.chemin.test(chemin) && a.regle.chemin.test(decode) ? (brut as string) : null;
 }
 
 /** Hôte d'une adresse https bien formée mais refusée par la liste (pour le journal : le nom d'hôte seul, jamais le chemin). */

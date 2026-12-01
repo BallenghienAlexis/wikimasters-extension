@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { analyserPage } from '../../src/lib/lectureApi';
 import { analyserStockage, collectionVide, fusionnerCartesLues } from '../../src/lib/collection';
 import { adresseImage, hoteImageRefuse, imageAnonyme } from '../../src/lib/imageCarte';
-import type { RegleHoteImage } from '../../src/config/images';
+import { HOTES_IMAGE, type RegleHoteImage } from '../../src/config/images';
+import manifeste from '../../public/manifest.json';
 
 const SITE = 'https://www.wiki-masters.com/cartes/loutre-fictive.webp';
 const STOCKAGE = 'https://cyrxjeppjqsxxjayfrur.supabase.co/storage/v1/object/public/cartes/loutre-fictive.png';
@@ -21,6 +22,33 @@ describe('adresse du visuel d’une carte', () => {
     expect(adresseImage(SITE)).toBe(SITE);
     expect(adresseImage('https://wiki-masters.com/img/x.png?v=2')).toBe('https://wiki-masters.com/img/x.png?v=2');
     expect(adresseImage(STOCKAGE)).toBe(STOCKAGE);
+  });
+
+  it('accepte les images de Wikimédia (décision d’Alexis du 2026-11-30), demandées sans cookies', () => {
+    const wiki = 'https://upload.wikimedia.org/wikipedia/commons/thumb/a/ab/Loutre_fictive.jpg/320px-Loutre_fictive.jpg';
+    expect(adresseImage(wiki)).toBe(wiki);
+    expect(imageAnonyme(wiki)).toBe(true);
+    expect(adresseImage('https://upload.wikimedia.org/autre/x.jpg')).toBeNull();
+    expect(adresseImage('https://commons.wikimedia.org/wiki/File:x.jpg')).toBeNull();
+  });
+
+  it('refuse les formes détournées de /api/ (barres doublées ou encodées, casse, lettres encodées)', () => {
+    for (const chemin of ['//api/x', '/API/x', '/Api', '/%61pi/x', '/%2fapi/x', '/a%2F..%2Fapi/x', '/%5capi/x', '/\\api/x', '/x//y.png']) {
+      expect(adresseImage(`https://www.wiki-masters.com${chemin}`), chemin).toBeNull();
+    }
+    expect(adresseImage('https://www.wiki-masters.com/%ZZ.png')).toBeNull();
+    expect(adresseImage('https://www.wiki-masters.com/apiculture/abeille.png')).toBe('https://www.wiki-masters.com/apiculture/abeille.png');
+  });
+
+  it('la directive img-src du manifeste liste exactement les hôtes autorisés', () => {
+    const csp = manifeste.content_security_policy.extension_pages;
+    const directive = csp.split(';').map((d) => d.trim()).find((d) => d.startsWith('img-src '));
+    expect(directive).toBeDefined();
+    const sources = directive!.split(/\s+/).slice(1);
+    expect(sources[0]).toBe("'self'");
+    expect([...sources.slice(1)].sort()).toEqual(HOTES_IMAGE.map((r) => `https://${r.hote}`).sort());
+    expect(csp).toContain("script-src 'self'");
+    expect(csp).toContain("object-src 'self'");
   });
 
   it('refuse une route /api/ du site, un hôte hors liste et toute adresse douteuse', () => {
