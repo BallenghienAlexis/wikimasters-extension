@@ -100,8 +100,8 @@ test.describe('image des cartes dans la Collection', () => {
     expect(chevauche).toBe(false);
     await expect(ligne(pageCollection, 'Image cassée').getByTestId('image-carte')).toHaveCount(0);
     // Après un échec, la gouttière n’est plus réservée : le titre reprend toute la largeur.
-    await expect(ligne(pageCollection, 'Image cassée').locator('td').first()).not.toHaveClass(/\bpr-20\b/);
-    await expect(ligne(pageCollection, 'Loutre fictive').locator('td').first()).toHaveClass(/\bpr-20\b/);
+    await expect(ligne(pageCollection, 'Image cassée').locator('td').first()).not.toHaveClass(/largeur-image/);
+    await expect(ligne(pageCollection, 'Loutre fictive').locator('td').first()).toHaveClass(/largeur-image/);
     await expect(ligne(pageCollection, 'Sans image').getByTestId('image-carte')).toHaveCount(0);
     await expect(ligne(pageCollection, 'Hors liste').getByTestId('image-carte')).toHaveCount(0);
     // Une redirection du site vers un hôte hors liste est bloquée par la directive img-src du manifeste.
