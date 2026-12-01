@@ -1,12 +1,12 @@
 {
   "manifest_version": 3,
   "name": "WM Collection",
-  "version": "1.2.0",
+  "version": "1.3.0",
   "description": "Préparer le tri, l'échange et la vente d'une collection WikiMasters. Extension personnelle non affiliée au jeu.",
   "permissions": ["storage", "unlimitedStorage"],
   "host_permissions": ["https://fr.wikipedia.org/*", "https://www.wikidata.org/*", "https://api.anthropic.com/*"],
   "content_security_policy": {
-    "extension_pages": "script-src 'self'; object-src 'self'"
+    "extension_pages": "script-src 'self'; object-src 'self'; img-src 'self' https://www.wiki-masters.com https://wiki-masters.com https://cyrxjeppjqsxxjayfrur.supabase.co https://upload.wikimedia.org"
   },
   "content_scripts": [
     {
