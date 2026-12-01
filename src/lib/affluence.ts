@@ -69,7 +69,7 @@ const entierPositif = (v: unknown): v is number => typeof v === 'number' && Numb
 function validerDetailResultat(o: Record<string, unknown>): Partial<Pick<EvenementVente, 'finLe' | 'depart' | 'final' | 'montees'>> {
   const at = o.at as number;
   const sortie: Partial<Pick<EvenementVente, 'finLe' | 'depart' | 'final' | 'montees'>> = {};
-  if (typeof o.finLe === 'number' && Number.isSafeInteger(o.finLe) && o.finLe > at && o.finLe - at <= DUREE_MAX_MS) sortie.finLe = o.finLe;
+  if (typeof o.finLe === 'number' && Number.isSafeInteger(o.finLe) && o.finLe > at && o.finLe <= DATE_MAX && o.finLe - at <= DUREE_MAX_MS) sortie.finLe = o.finLe;
   if (entierPositif(o.depart)) sortie.depart = o.depart;
   if (entierPositif(o.final)) sortie.final = o.final;
   if (sortie.finLe !== undefined && Array.isArray(o.montees)) {
@@ -121,9 +121,10 @@ export function observations(evenements: readonly EvenementVente[]): number {
 /** Vrai si l’instant est une heure forte : créneaux par défaut, ou top 25 % des créneaux observés. */
 export function estHeureForte(at: number, tous: readonly EvenementVente[], config: ConfigAffluence = CONFIG_AFFLUENCE): boolean {
   const d = new Date(at);
-  const resultats = tous.filter((e) => e.type === 'resultat');
-  // Assez d’enchères terminées (Alexis, 2026-11-24) : les heures fortes viennent de ce qui s’est vraiment vendu.
-  if (resultats.length >= config.minVentesConclues) return estHeureForteParResultats(d, resultats);
+  const mesure = mesureDe(tous);
+  // Assez d’enchères terminées (Alexis, 2026-11-24) : les heures fortes viennent de ce qui s’est vraiment vendu, au moment
+  // où les mises tombent (2026-11-30).
+  if (mesure.resultats >= config.minVentesConclues) return Number.isNaN(d.getTime()) ? false : mesure.fortes[typeDeJour(d)]![d.getHours()]!;
   const evenements = tous.filter((e) => e.type !== 'resultat');
   if (observations(evenements) < config.minObservations) {
     const weekend = d.getDay() === 0 || d.getDay() === 6;
@@ -161,14 +162,17 @@ export interface ContributionCreneau {
   exposition: number;
   /** Hausses observées sur les enchères suivies en détail (au moins une mise chacune) : le rythme des mises. */
   mises: number;
-  /** Enchères qui ont chevauché le créneau, chacune pour la part de sa durée passée dedans. */
+  /** Enchères en cours pendant ce créneau (chacune comptée une fois). */
   encheres: number;
+  /** Jours distincts (dates locales) où une enchère était en cours dans ce créneau. */
+  jours: number;
 }
 
-const vide = (lignes: number): ContributionCreneau[][] => Array.from({ length: lignes }, () => Array.from({ length: 24 }, () => ({ gain: 0, exposition: 0, mises: 0, encheres: 0 })));
+const vide = (lignes: number): ContributionCreneau[][] => Array.from({ length: lignes }, () => Array.from({ length: 24 }, () => ({ gain: 0, exposition: 0, mises: 0, encheres: 0, jours: 0 })));
+const cleDate = (d: Date): string => `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
 
 /** Répartit `[t0, t1]` sur les heures locales qu’il traverse : `rappel(ligne du jour, heure, part de l’intervalle dans cette heure, ms)`. */
-function parHeures(t0: number, t1: number, ligne: (d: Date) => number, rappel: (type: number, heure: number, part: number, ms: number) => void): void {
+function parHeures(t0: number, t1: number, ligne: (d: Date) => number, rappel: (type: number, heure: number, part: number, ms: number, d: Date) => void): void {
   const total = t1 - t0;
   if (!(total > 0)) return;
   const h0 = new Date(t0);
@@ -176,11 +180,12 @@ function parHeures(t0: number, t1: number, ligne: (d: Date) => number, rappel: (
   let debut = h0.getTime();
   for (let i = 0; i < 400 && debut < t1; i++) {
     const d = new Date(debut);
+    if (Number.isNaN(d.getTime())) return;
     const suivante = new Date(debut);
     suivante.setHours(suivante.getHours() + 1, 0, 0, 0);
     const finHeure = suivante.getTime() > debut ? suivante.getTime() : debut + HEURE_MS;
     const ms = Math.min(t1, finHeure) - Math.max(t0, debut);
-    if (ms > 0) rappel(ligne(d), d.getHours(), ms / total, ms);
+    if (ms > 0) rappel(ligne(d), d.getHours(), ms / total, ms, d);
     debut = finHeure;
   }
 }
@@ -198,6 +203,7 @@ function parHeures(t0: number, t1: number, ligne: (d: Date) => number, rappel: (
 export function contributionsParCreneau(resultats: readonly EvenementVente[], parJour = false): ContributionCreneau[][] {
   const ligne = parJour ? (d: Date) => d.getDay() : typeDeJour;
   const c = vide(parJour ? 7 : 2);
+  const dates = c.map((l) => l.map(() => new Set<string>()));
   for (const e of resultats) {
     if (e.type !== 'resultat') continue;
     if (e.finLe === undefined) {
@@ -206,13 +212,17 @@ export function contributionsParCreneau(resultats: readonly EvenementVente[], pa
       cell.gain += e.poids ?? 0;
       cell.exposition += 1;
       cell.encheres += 1;
+      dates[ligne(d)]![d.getHours()]!.add(cleDate(d));
       if ((e.poids ?? 0) > 0) cell.mises += 1;
       continue;
     }
-    parHeures(e.at, e.finLe, ligne, (t, h, part, ms) => {
+    const touchees = new Set<string>();
+    parHeures(e.at, e.finLe, ligne, (t, h, _part, ms, d) => {
       const cell = c[t]![h]!;
       cell.exposition += ms / HEURE_MS;
-      cell.encheres += part;
+      if (!touchees.has(`${t}|${h}`)) cell.encheres += 1;
+      touchees.add(`${t}|${h}`);
+      dates[t]![h]!.add(cleDate(d));
     });
     const depart = e.depart ?? 0;
     // Valeur captée en multiples du prix de départ : suivie en détail, datée lecture par lecture ; sinon le prix final (ou, sans
@@ -233,6 +243,7 @@ export function contributionsParCreneau(resultats: readonly EvenementVente[], pa
       });
     }
   }
+  c.forEach((l, t) => l.forEach((cell, h) => (cell.jours = dates[t]![h]!.size)));
   return c;
 }
 
@@ -243,9 +254,17 @@ export const EXPOSITION_MIN_H = 2;
  * seule mise chanceuse sur peu de temps d’enchère ne le classe pas en tête.
  */
 export const LISSAGE_H = 2;
+/**
+ * Jours distincts minimaux pour qu’un créneau (semaine ou week-end, heure) compte dans la règle : 2 h d’enchères peuvent
+ * tenir en 30 min réelles avec 5 enchères simultanées, un seul jour ne fait donc pas une habitude.
+ */
+export const JOURS_MIN_CRENEAU = 2;
 
-/** Taux lissé de chaque cellule (`null` sous `EXPOSITION_MIN_H`) : (valeur + LISSAGE_H × moyenne) ÷ (exposition + LISSAGE_H). */
-export function tauxLisses(contributions: readonly (readonly ContributionCreneau[])[]): (number | null)[][] {
+/**
+ * Taux lissé de chaque cellule (`null` sous `EXPOSITION_MIN_H` ou sous `joursMin` jours distincts) :
+ * (valeur + LISSAGE_H × moyenne) ÷ (exposition + LISSAGE_H).
+ */
+export function tauxLisses(contributions: readonly (readonly ContributionCreneau[])[], joursMin = 1): (number | null)[][] {
   let gain = 0;
   let exposition = 0;
   for (const l of contributions) for (const c of l) {
@@ -253,7 +272,36 @@ export function tauxLisses(contributions: readonly (readonly ContributionCreneau
     exposition += c.exposition;
   }
   const moyenne = exposition > 0 ? gain / exposition : 0;
-  return contributions.map((l) => l.map((c) => (c.exposition >= EXPOSITION_MIN_H - 1e-9 ? (c.gain + LISSAGE_H * moyenne) / (c.exposition + LISSAGE_H) : null)));
+  return contributions.map((l) => l.map((c) => (c.exposition >= EXPOSITION_MIN_H - 1e-9 && c.jours >= joursMin ? (c.gain + LISSAGE_H * moyenne) / (c.exposition + LISSAGE_H) : null)));
+}
+
+/** Mesure des créneaux de la règle (semaine ou week-end, heure), calculée une fois par tableau d’évènements. */
+interface MesureCreneaux {
+  resultats: number;
+  contributions: ContributionCreneau[][];
+  taux: (number | null)[][];
+  fortes: boolean[][];
+}
+
+/**
+ * Cache par tableau d’évènements : `estHeureForte` est appelé des centaines de fois avec le même tableau (profil de la
+ * semaine, empiètement d’une durée). Les tableaux d’évènements ne sont jamais modifiés sur place (toujours recopiés).
+ */
+const cacheMesures = new WeakMap<readonly EvenementVente[], MesureCreneaux>();
+
+function mesureDe(tous: readonly EvenementVente[]): MesureCreneaux {
+  const deja = cacheMesures.get(tous);
+  if (deja !== undefined) return deja;
+  const resultats = tous.filter((e) => e.type === 'resultat');
+  const contributions = contributionsParCreneau(resultats);
+  const taux = tauxLisses(contributions, JOURS_MIN_CRENEAU);
+  // Heure forte : le quart des créneaux au meilleur taux, jamais un créneau qui n’a rien capté.
+  const utilises = taux.flatMap((l, t) => l.filter((v, h): v is number => v !== null && contributions[t]![h]!.gain > 0)).sort((a, b) => b - a);
+  const seuil = utilises.length === 0 ? Infinity : utilises[Math.max(0, Math.ceil(utilises.length / 4) - 1)]!;
+  const fortes = taux.map((l, t) => l.map((v, h) => v !== null && contributions[t]![h]!.gain > 0 && v >= seuil));
+  const mesure = { resultats: resultats.length, contributions, taux, fortes };
+  cacheMesures.set(tous, mesure);
+  return mesure;
 }
 
 /**
@@ -262,18 +310,7 @@ export function tauxLisses(contributions: readonly (readonly ContributionCreneau
  * vendue compte son temps sans rien capter, une vente au prix de départ compte 1, une enchère disputée compte son multiple.
  */
 export function rendementParCreneau(resultats: readonly EvenementVente[]): (number | null)[][] {
-  return tauxLisses(contributionsParCreneau(resultats));
-}
-
-/** Heure forte d’après les enchères terminées : le quart des créneaux au meilleur taux, jamais un créneau qui n’a rien capté. */
-function estHeureForteParResultats(d: Date, resultats: readonly EvenementVente[]): boolean {
-  const c = contributionsParCreneau(resultats);
-  const r = tauxLisses(c);
-  const utilises = r.flatMap((l, t) => l.filter((v, h): v is number => v !== null && c[t]![h]!.gain > 0)).sort((a, b) => b - a);
-  if (utilises.length === 0) return false;
-  const seuil = utilises[Math.max(0, Math.ceil(utilises.length / 4) - 1)]!;
-  const v = r[typeDeJour(d)]![d.getHours()];
-  return v !== null && v !== undefined && c[typeDeJour(d)]![d.getHours()]!.gain > 0 && v >= seuil;
+  return mesureDe(resultats).taux.map((l) => [...l]);
 }
 
 /** Durées d’enchère proposées par le site (relevé du formulaire, `specs/synchro-complete/tasks.md`), en minutes. */
@@ -295,11 +332,11 @@ export function niveauAffluence(at: number, evenements: readonly EvenementVente[
   const d = new Date(at);
   const [debut, fin] = config.heuresNuit;
   if (d.getHours() >= debut && d.getHours() < fin) return 'nuit';
-  const resultats = evenements.filter((e) => e.type === 'resultat');
-  if (resultats.length >= config.minVentesConclues) {
-    // Creux profond : assez de temps d’enchère mesuré dans ce créneau, et rien n’y a été capté (aucune mise).
-    const c = contributionsParCreneau(resultats)[typeDeJour(d)]![d.getHours()]!;
-    if (c.exposition >= EXPOSITION_MIN_H - 1e-9 && c.gain === 0) return 'creux-profond';
+  const mesure = mesureDe(evenements);
+  if (mesure.resultats >= config.minVentesConclues) {
+    // Creux profond : assez de temps d’enchère mesuré dans ce créneau (2 h, 2 jours), et rien n’y a été capté (aucune mise).
+    const t = typeDeJour(d);
+    if (mesure.taux[t]![d.getHours()] !== null && mesure.contributions[t]![d.getHours()]!.gain === 0) return 'creux-profond';
   }
   return 'creuse';
 }

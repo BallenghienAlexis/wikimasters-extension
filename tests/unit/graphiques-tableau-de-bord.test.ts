@@ -142,8 +142,9 @@ describe('profilAffluence', () => {
 
   it('d’après les enchères terminées : rendement moyen par cellule et mention du nombre', () => {
     const ev: EvenementVente[] = []
-    const mardi = (h: number) => new Date(2026, 10, 10, h).getTime()
-    for (let i = 0; i < 25; i++) ev.push({ type: 'resultat', at: mardi(20), poids: i % 2 === 0 ? 4 : 2 })
+    // Deux mardis : depuis le 2026-11-30, un créneau ne compte dans la règle qu’observé sur 2 jours distincts au moins.
+    const mardi = (h: number, semaine = 0) => new Date(2026, 10, 10 + 7 * semaine, h).getTime()
+    for (let i = 0; i < 25; i++) ev.push({ type: 'resultat', at: mardi(20, i % 2), poids: i % 2 === 0 ? 4 : 2 })
     ev.push({ type: 'resultat', at: mardi(9), poids: 1 })
     const p = profilAffluence(ev)
     expect(p.source).toBe('resultats')

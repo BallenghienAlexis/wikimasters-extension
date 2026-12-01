@@ -8,7 +8,7 @@
  * (`contributionsParCreneau`, `rendementParCreneau`) : ce module n’en fait que des chiffres et des graphiques.
  */
 import { CONFIG_AFFLUENCE, type ConfigAffluence } from '../config/affluence'
-import { contributionsParCreneau, DUREES_SITE_MINUTES, POIDS_MAX, tauxLisses, type EvenementVente } from './affluence'
+import { contributionsParCreneau, DUREES_SITE_MINUTES, estHeureForte, JOURS_MIN_CRENEAU, POIDS_MAX, tauxLisses, type EvenementVente } from './affluence'
 
 const resultatsDe = (evenements: readonly EvenementVente[]): EvenementVente[] => evenements.filter((e) => e.type === 'resultat')
 const estVendue = (e: EvenementVente): boolean => (e.final !== undefined && e.final > 0) || (e.poids ?? 0) > 0
@@ -36,7 +36,7 @@ export interface StatsEncheres {
   dureeMedianeMinutes: number | null
   /** Enchères suivies en détail (mises datées par le suivi). */
   detaillees: number
-  /** Ventes suivies en détail, et hausses de prix observées par vente (1 = une seule mise, au prix de départ). */
+  /** Ventes suivies en détail, et hausses de prix observées par vente (1 = une seule mise, au prix de départ ; plusieurs mises entre deux lectures comptent pour une). */
   ventesDetaillees: number
   misesParVente: number | null
 }
@@ -146,8 +146,10 @@ export interface CreneauConseille {
   valeurParHeure: number
   /** Heures-enchères mesurées dans ce créneau. */
   exposition: number
-  /** Hausses de prix observées dans ce créneau (enchères suivies en détail). */
+  /** Hausses de prix observées dans ce créneau (enchères suivies en détail ; plusieurs mises entre deux lectures comptent pour une). */
   mises: number
+  /** Le créneau est une heure forte (les cartes chères y sont lancées pour 1 h). */
+  forte: boolean
 }
 
 /**
@@ -160,12 +162,14 @@ export function meilleursCreneaux(evenements: readonly EvenementVente[], nombre 
   if (r.length < config.minVentesConclues) return []
   const sortie: CreneauConseille[] = []
   const contributions = contributionsParCreneau(r)
-  const taux = tauxLisses(contributions)
+  const taux = tauxLisses(contributions, JOURS_MIN_CRENEAU)
   contributions.forEach((ligne, type) =>
     ligne.forEach((c, heure) => {
       const v = taux[type]![heure]
       if (v === null || v === undefined || c.gain <= 0) return
-      sortie.push({ weekend: type === 1, heure, valeurParHeure: v, exposition: c.exposition, mises: c.mises })
+      // Lundi 23 ou dimanche 29 novembre 2026 : seule la nature du jour compte pour la règle.
+      const forte = estHeureForte(new Date(2026, 10, type === 1 ? 29 : 23, heure, 30).getTime(), evenements, config)
+      sortie.push({ weekend: type === 1, heure, valeurParHeure: v, exposition: c.exposition, mises: c.mises, forte })
     }),
   )
   return sortie.sort((a, b) => b.valeurParHeure - a.valeurParHeure || a.heure - b.heure).slice(0, nombre)

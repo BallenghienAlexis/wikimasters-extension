@@ -311,7 +311,7 @@ export interface CelluleAffluence {
   exposition: number
   /** Enchères terminées : hausses de prix observées dans la cellule sur les enchères suivies en détail (rythme des mises). */
   mises: number
-  /** Enchères terminées : assez de temps d’enchère mesuré pour que la valeur compte (sinon « pas assez de données »). */
+  /** Enchères terminées : assez de temps d’enchère mesuré ce jour de la semaine pour que la valeur s’affiche (sinon « pas assez de données »). */
   mesuree: boolean
   /** Une heure de la tranche au moins est une heure forte selon la règle des durées d’enchère (`estHeureForte`). */
   forte: boolean
@@ -361,8 +361,9 @@ export function profilAffluence(evenements: readonly EvenementVente[], config: C
         const c = contributions[jour]![tranche]!
         exposition = c.exposition
         mises = c.mises
-        nombre = c.encheres > 1e-9 ? Math.ceil(c.encheres - 1e-9) : 0
-        // Même mesure que les heures fortes : taux lissé, et rien sous le temps d’enchère minimal (une case peu mesurée resterait trompeuse).
+        nombre = c.encheres
+        // Même taux lissé que les heures fortes, mais jour par jour : la règle, elle, réunit les jours de semaine (et ceux du
+        // week-end) et exige 2 jours distincts ; une case peut donc être « peu mesurée » ce jour-là et entourée « heure forte ».
         const t = taux[jour]![tranche]
         mesuree = t !== null && t !== undefined
         // Rien capté : la case reste vide (le lissage ne doit pas colorer un creux), comme la règle qui ne la juge jamais forte.

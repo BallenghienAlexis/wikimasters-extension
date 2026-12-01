@@ -44,12 +44,12 @@ const AnalyseEncheres: React.FC<Props> = ({ evenements }) => {
     { libelle: 'Vendues', valeur: stats.tauxVente === null ? '–' : pourcent(stats.tauxVente), detail: `${stats.vendues} sur ${stats.terminees}` },
     { libelle: 'Prix final', valeur: stats.multipleMoyen === null ? '–' : `×\u00a0${nombreFr(stats.multipleMoyen)}`, detail: 'du prix de départ' },
     { libelle: 'Durée médiane', valeur: stats.dureeMedianeMinutes === null ? '–' : duree(stats.dureeMedianeMinutes), detail: 'avec prolongations' },
-    { libelle: 'Mises par vente', valeur: stats.misesParVente === null ? '–' : nombreFr(stats.misesParVente), detail: stats.ventesDetaillees > 0 ? `${pluriel(stats.ventesDetaillees, 'vente')} suivie${stats.ventesDetaillees > 1 ? 's' : ''}` : 'aucune vente suivie' },
+    { libelle: 'Hausses par vente', valeur: stats.misesParVente === null ? '–' : nombreFr(stats.misesParVente), detail: stats.ventesDetaillees > 0 ? `entre deux lectures, ${pluriel(stats.ventesDetaillees, 'vente')} suivie${stats.ventesDetaillees > 1 ? 's' : ''}` : 'aucune vente suivie' },
   ];
 
   return (
     <BlocTableauDeBord id="analyse-encheres" titre="Enchères : quand le prix monte" resume={`${stats.terminees}\u00a0terminée${stats.terminees > 1 ? 's' : ''}`}>
-      <dl className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-4" data-testid="analyse-chiffres">
+      <dl className="mt-2 grid grid-cols-2 gap-2" data-testid="analyse-chiffres">
         {chiffres.map((c) => (
           <div key={c.libelle} className="min-w-0 rounded border border-line bg-ink p-2">
             <dt className="text-xs text-muted">{c.libelle}</dt>
@@ -132,14 +132,17 @@ const AnalyseEncheres: React.FC<Props> = ({ evenements }) => {
         <p className="mt-1 text-xs text-muted">Pas encore assez d’enchères terminées : les créneaux par défaut s’appliquent.</p>
       ) : (
         <>
-          <p className="mt-1 text-xs text-muted">Les heures où vos enchères captent le plus de valeur par heure en cours : les cartes chères y sont lancées pour 1 h.</p>
+          <p className="mt-1 text-xs text-muted">Les heures où vos enchères captent le plus de valeur par heure en cours. Celles marquées « heure forte » reçoivent les cartes chères, lancées pour 1 h.</p>
           <ol className="mt-1 space-y-1 text-xs" data-testid="analyse-creneaux">
             {creneaux.map((c) => (
               <li key={`${c.weekend}-${c.heure}`} className="flex flex-wrap justify-between gap-x-2 rounded border border-line bg-ink px-2 py-1">
-                <span className="font-bold">{libelleCreneau(c)}</span>
+                <span className="font-bold">
+                  {libelleCreneau(c)}
+                  {c.forte && <span className="ml-1.5 rounded border border-paper px-1 text-[10px] font-normal">heure forte</span>}
+                </span>
                 <span className="text-muted">
                   {nombreFr(c.valeurParHeure, 2)} prix de départ par heure · {nombreFr(c.exposition)} h d’enchères
-                  {c.mises > 0 ? ` · ${pluriel(Math.round(c.mises), 'mise')}` : ''}
+                  {c.mises > 0 ? ` · ${pluriel(Math.round(c.mises), 'hausse')}` : ''}
                 </span>
               </li>
             ))}

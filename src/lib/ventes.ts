@@ -155,9 +155,9 @@ function fusionnerTrajectoires(precedent: SuiviVentes, lecture: LectureVentes, m
   // lecture sans elle et la première avec elle, à la précision des lectures (5 min, 10 s dans la dernière minute).
   const ajouter = (id: string, points: PointPrix[], t: number, valeur: number): void => {
     const dernier = points[points.length - 1]
-    const avant = points[points.length - 2]
+    const avantDernier = points[points.length - 2]
     const instant = Math.max(t, dernier?.[0] ?? t)
-    if (dernier !== undefined && dernier[1] === valeur && avant !== undefined && avant[1] === valeur) points[points.length - 1] = [instant, valeur]
+    if (dernier !== undefined && dernier[1] === valeur && avantDernier !== undefined && avantDernier[1] === valeur) points[points.length - 1] = [instant, valeur]
     else points.push([instant, valeur])
     sortie[id] = points.slice(-MAX_POINTS_TRAJECTOIRE)
   }
@@ -174,8 +174,19 @@ function fusionnerTrajectoires(precedent: SuiviVentes, lecture: LectureVentes, m
     if (finale === null) sortie[v.id] = points.slice(-MAX_POINTS_TRAJECTOIRE)
     else ajouter(v.id, points, v.finLe, finale)
   }
+  // Enchère sortie de la liste en cours sans être encore dans l’historique (« sans verdict ») : sa trajectoire attend son
+  // verdict, sinon la mise de la dernière minute ne serait jamais datée. Oubliée après `GARDE_TRAJECTOIRE_MS` sans nouvelle.
+  for (const [id, points] of Object.entries(avant)) {
+    if (Object.keys(sortie).length >= MAX_TRAJECTOIRES) break
+    if (Object.hasOwn(sortie, id)) continue
+    const derniere = points[points.length - 1]
+    if (derniere !== undefined && maintenant - derniere[0] <= GARDE_TRAJECTOIRE_MS) sortie[id] = points
+  }
   return sortie
 }
+
+/** Temps pendant lequel la trajectoire d’une enchère disparue des listes attend son verdict (l’historique peut tarder). */
+export const GARDE_TRAJECTOIRE_MS = 2 * 60 * 60_000
 
 /** Attente du verdict d’une enchère disparue avant de repartir sans lui (la relance ne s’arrête jamais pour autant). */
 export const VERDICT_ATTENTE_MS = 2 * 60_000

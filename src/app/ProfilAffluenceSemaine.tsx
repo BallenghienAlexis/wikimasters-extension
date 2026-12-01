@@ -46,8 +46,8 @@ const ProfilAffluenceSemaine: React.FC<Props> = ({ evenements }) => {
     if (profil.source === 'resultats') {
       if (c.exposition <= 0) return `${base} : aucune enchère en cours mesurée${forte}`;
       if (c.mesuree && c.valeur === 0) return `${base} : rien capté en ${nombreFr(c.exposition)} h d’enchères (creux)${forte}`;
-      if (!c.mesuree) return `${base} : pas assez de données (${nombreFr(c.exposition)} h d’enchères, il en faut ${EXPOSITION_MIN_H})${forte}`;
-      const mises = c.mises > 0 ? `, ${pluriel(Math.round(c.mises), 'mise')} observée${Math.round(c.mises) > 1 ? 's' : ''}` : '';
+      if (!c.mesuree) return `${base} : pas assez de données ce jour-là (${nombreFr(c.exposition)} h d’enchères, il en faut ${EXPOSITION_MIN_H})${forte}`;
+      const mises = c.mises > 0 ? `, ${pluriel(Math.round(c.mises), 'hausse')} de prix observée${Math.round(c.mises) > 1 ? 's' : ''}` : '';
       return `${base} : ${nombreFr(c.valeur, 2)} prix de départ captés par heure d’enchère (${nombreFr(c.exposition)} h d’enchères sur ${pluriel(c.nombre, 'enchère')}${mises})${forte}`;
     }
     if (profil.source === 'observations') return `${base} : ${c.nombre} mise${c.nombre > 1 ? 's' : ''} en vente${forte}`;
@@ -110,8 +110,8 @@ const ProfilAffluenceSemaine: React.FC<Props> = ({ evenements }) => {
       </div>
       <p className="mt-1 flex flex-wrap items-center gap-3 text-xs text-muted" aria-hidden="true">
         <span className="inline-flex items-center gap-1"><span className="inline-block h-2.5 w-4 rounded-sm" style={{ background: 'color-mix(in srgb, var(--color-vendre) 100%, var(--color-ink))' }} />plus de valeur captée</span>
-        <span className="inline-flex items-center gap-1"><span className="inline-block h-2.5 w-4 rounded-sm border-2 border-paper" />heure forte</span>
-        {profil.source === 'resultats' && <span className="inline-flex items-center gap-1"><span className="inline-block h-2.5 w-4 rounded-sm border border-dashed border-muted" />pas assez de données</span>}
+        <span className="inline-flex items-center gap-1"><span className="inline-block h-2.5 w-4 rounded-sm border-2 border-paper" />heure forte (jours de semaine ou de week-end réunis)</span>
+        {profil.source === 'resultats' && <span className="inline-flex items-center gap-1"><span className="inline-block h-2.5 w-4 rounded-sm border border-dashed border-muted" />pas assez de données ce jour-là</span>}
       </p>
       <div className="sr-only">
       <table>

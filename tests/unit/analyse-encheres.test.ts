@@ -128,9 +128,21 @@ describe('relevé des mises par le suivi (aucune requête de plus)', () => {
     expect(resultatDeVente({ ...t, statut: 'non-vendue', prixFinal: null }).final).toBeUndefined()
   })
 
+  it('garde la trajectoire d’une enchère sortie de la liste en cours en attendant son verdict', () => {
+    let s = fusionnerSuivi(suiviVide(), lire([vente()]), T0 + 50 * M)
+    s = fusionnerSuivi(s, lire([vente({ current_bid: 100 })]), T0 + 59 * M)
+    s = fusionnerSuivi(s, lire([]), T0 + 61 * M) // plus en cours, pas encore dans l’historique
+    expect(s.trajectoires!.a).toEqual([[T0, 0], [T0 + 50 * M, 0], [T0 + 59 * M, 100]])
+    const fin = vente({ status: 'settled_sold', final_price: 150, settled_at: iso(T0 + H + 30_000) })
+    s = fusionnerSuivi(s, lire([], [fin]), T0 + 62 * M)
+    expect(resultatDeVente(s.terminees[0]!, s.trajectoires!.a).montees).toEqual([[T0 + 50 * M, T0 + 59 * M, 100], [T0 + 59 * M, T0 + H + 30_000, 50]])
+  })
+
   it('oublie les enchères sorties des listes du site et valide le stockage', () => {
     let s = fusionnerSuivi(suiviVide(), lire([vente()]), T0 + M)
-    s = fusionnerSuivi(s, lire([]), T0 + 2 * H)
+    s = fusionnerSuivi(s, lire([]), T0 + 2 * M)
+    expect(Object.keys(s.trajectoires!)).toEqual(['a']) // en attente de verdict
+    s = fusionnerSuivi(s, lire([]), T0 + 3 * H)
     expect(s.trajectoires).toEqual({})
     expect(validerTrajectoires({ a: [[T0, 0], [T0 + M, 50], ['x', 2], [T0, 70]], '': [[T0, 1]], b: 'non' })).toEqual({ a: [[T0, 0], [T0 + M, 50]] })
   })
@@ -147,6 +159,13 @@ describe('validation et fusion entre PC des enchères détaillées', () => {
     expect(e).toEqual({ type: 'resultat', at, poids: 1, finLe: at + H, depart: 10, final: 20, montees: [[at, at + M, 20]] })
     const [f] = validerEvenements([{ type: 'resultat', at, poids: 1, finLe: at - 1, depart: -3, montees: [] }])
     expect(f).toEqual({ type: 'resultat', at, poids: 1 })
+  })
+
+  it('une fin au-delà des dates représentables est écartée et le calcul ne lève pas d’erreur', () => {
+    const at = 8.64e15 - 1000
+    const [e] = validerEvenements([{ type: 'resultat', at, poids: 1, finLe: at + 2 * H, depart: 10 }])
+    expect(e!.finLe).toBeUndefined()
+    expect(() => contributionsParCreneau([{ type: 'resultat', at, poids: 1, finLe: at + 2 * H, depart: 10, final: 10 }])).not.toThrow()
   })
 
   it('la version la plus détaillée d’une même enchère gagne à la fusion', () => {
@@ -199,7 +218,7 @@ describe('graphiques et plan', () => {
     expect(meilleursCreneaux(ev)).toEqual([])
     const beaucoup = Array.from({ length: 20 }, (_, i) => detaillee(le(2 + (i % 5), 16), 60, 10, [[le(2 + (i % 5), 16, 50), le(2 + (i % 5), 16, 55), 30]]))
     const c = meilleursCreneaux([...beaucoup, ...Array.from({ length: 4 }, (_, i) => detaillee(le(2 + i, 9), 60, 10, [[le(2 + i, 9, 10), le(2 + i, 9, 20), 10]]))])
-    expect(c[0]).toMatchObject({ weekend: false, heure: 16 })
+    expect(c[0]).toMatchObject({ weekend: false, heure: 16, forte: true })
     // Lissé vers la moyenne générale (64 ÷ 24) : (60 + 2 × 64/24) ÷ (20 + 2).
     expect(c[0]!.valeurParHeure).toBeCloseTo((60 + (2 * 64) / 24) / 22)
     expect(c[1]).toMatchObject({ heure: 9 })
