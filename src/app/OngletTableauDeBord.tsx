@@ -188,19 +188,33 @@ const OngletTableauDeBord: React.FC<Props> = ({ cacheWiki }) => {
       {/* Hiérarchie (Alexis, 2026-11-30) : ce qui demande une action, puis ventes et santé, puis la collection en chiffres,
           puis les graphiques. Une colonne sur mobile, deux dès 768 px, blocs toujours visibles (sans repli). */}
       <div className="mt-3 grid grid-cols-1 gap-3 md:grid-cols-2">
-        <PrioritesTableauDeBord priorites={listePriorites} chargee={chargee && synchro.maintenant > 0} />
-        <StatsVentes stats={statsVentes} maintenant={synchro.maintenant} />
-        <SanteSynchro
-          pastille={tableau.sante.pastille}
-          ageLibelle={tableau.sante.ageLibelle}
-          activee={synchro.activee}
-          prixReleves={tableau.fraicheurPrix.releves}
-          lignes={lignesSante}
-        />
+        {/* Colonnes équilibrées : les blocs se rangent sans case vide quelle que soit leur hauteur (Alexis, 2026-12-01). */}
+        <div className="min-w-0 md:col-span-2 lg:columns-2 lg:gap-3 [&>*]:mb-3 [&>*]:break-inside-avoid">
+          <PrioritesTableauDeBord priorites={listePriorites} chargee={chargee && synchro.maintenant > 0} />
+          <StatsVentes stats={statsVentes} maintenant={synchro.maintenant} />
+          <SanteSynchro
+            pastille={tableau.sante.pastille}
+            ageLibelle={tableau.sante.ageLibelle}
+            activee={synchro.activee}
+            prixReleves={tableau.fraicheurPrix.releves}
+            lignes={lignesSante}
+          />
+        </div>
         {!vide && <StatsCollection stats={statsCollection} className="md:col-span-2" />}
-        <CalendrierActivite activite={graphiques.activite} />
-        <ProfilAffluenceSemaine evenements={graphiques.affluence} />
-        <AnalyseEncheres evenements={graphiques.affluence} />
+        <div className="min-w-0 md:col-span-2 lg:columns-2 lg:gap-3 [&>*]:mb-3 [&>*]:break-inside-avoid">
+          <CalendrierActivite activite={graphiques.activite} />
+          <ProfilAffluenceSemaine evenements={graphiques.affluence} />
+          <AnalyseEncheres evenements={graphiques.affluence} />
+          <CamembertRepartition
+            id="repartition-destinations"
+            titre="Ma collection : gardée, amis, vente, défausse"
+            explication="Verdict de garde de chaque carte (mêmes règles que les lots et les filtres « Cartes gardées » de la Collection), cartes distinctes."
+            parts={partsDestinations}
+            vide="Aucune carte à répartir."
+            unite="cartes"
+            couleurDe={(p) => COULEURS_DESTINATION[p.id as IdDestination]}
+          />
+        </div>
         <CamembertRepartition
           id="repartition-themes"
           titre="Répartition des thèmes"
@@ -211,15 +225,6 @@ const OngletTableauDeBord: React.FC<Props> = ({ cacheWiki }) => {
           vide="Aucune carte à répartir."
           unite="cartes"
           couleurDe={(p) => (p.id === 'sans-theme' ? 'var(--color-muted)' : undefined)}
-        />
-        <CamembertRepartition
-          id="repartition-destinations"
-          titre="Ma collection : gardée, amis, vente, défausse"
-          explication="Verdict de garde de chaque carte (mêmes règles que les lots et les filtres « Cartes gardées » de la Collection), cartes distinctes."
-          parts={partsDestinations}
-          vide="Aucune carte à répartir."
-          unite="cartes"
-          couleurDe={(p) => COULEURS_DESTINATION[p.id as IdDestination]}
         />
       </div>
     </section>
