@@ -15,6 +15,9 @@ vi.mock('../../src/config/amis', () => ({
 import { poserCouple, enregistrerEtiquette, registreVide } from '../../src/lib/registre';
 import {
   CLES_STOCKAGE,
+  chargerResultatsVentes,
+  chargerSuiviVentes,
+  enregistrerSuiviVentes,
   chargerBailSuivi,
   chargerEtatSuiviVentes,
   chargerSuiviVentesActif,
@@ -704,5 +707,20 @@ describe('synchro autonome du suivi des ventes', () => {
     expect(await chargerVerrouRequete()).toEqual({ proprio: 'a', jusqua: 5, derniere: 4 });
     faux.donnees.set('verrouRequete', { proprio: 3, jusqua: 1, derniere: 1 });
     expect(await chargerVerrouRequete()).toBeNull();
+  });
+});
+
+describe('enchères terminées avec mises datées (2026-11-30)', () => {
+  it('la trajectoire du suivi est relue validée et passe dans les enchères terminées cumulées', async () => {
+    const T = Date.parse('2026-11-17T10:00:00Z');
+    const H = 3_600_000;
+    const terminee = { id: 'e1', titre: 'Cerf de démonstration', rarete: 'Commune', prixDepart: 10, prixFinal: 30, statut: 'vendue' as const, creeLe: T, finLe: T + H };
+    await enregistrerSuiviVentes({ version: 1, releveLe: T + H, max: 5, actives: [], terminees: [terminee], trajectoires: { e1: [[T, 0], [T + 10 * 60_000, 0], [T + 15 * 60_000, 10], [T + H, 30]] } });
+    expect((await chargerSuiviVentes()).trajectoires).toEqual({ e1: [[T, 0], [T + 10 * 60_000, 0], [T + 15 * 60_000, 10], [T + H, 30]] });
+    const [r] = await chargerResultatsVentes();
+    expect(r).toMatchObject({ type: 'resultat', at: T, finLe: T + H, depart: 10, final: 30 });
+    expect(r!.montees).toEqual([[T + 10 * 60_000, T + 15 * 60_000, 10], [T + 15 * 60_000, T + H, 20]]);
+    faux.donnees.set('suiviVentes', { version: 1, releveLe: 1, max: 5, actives: [], terminees: [], trajectoires: { e1: 'illisible', e2: [[T, 5]] } });
+    expect((await chargerSuiviVentes()).trajectoires).toEqual({ e2: [[T, 5]] });
   });
 });

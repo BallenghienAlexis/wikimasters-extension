@@ -17,14 +17,14 @@ import { validerEtiquettesSite, type EtiquetteSite } from './etiquettesPreexista
 import type { EtatOrdonnanceur } from './ordonnanceur';
 import { validerEtatSynchro } from './validerEtatSynchro';
 import { AMIS_INITIAUX, VERSION_AMIS_INITIAUX } from '../config/amis';
-import { ajouterEvenement, poidsResultat, validerEvenements, VERSION_VENTES, type EvenementVente } from './affluence';
+import { ajouterEvenement, validerEvenements, VERSION_VENTES, type EvenementVente, type PointPrix } from './affluence';
 import { fusionnerAmisInitiaux, lirePreferences, preferencesParDefaut, type Preferences } from './tri';
 import { estObjet } from './valider';
 import { ajouterMesures, validerMesures, type CategorieDuree, type MesuresDurees } from './durees';
 import type { EtatVerrouRequete } from './verrouRequete';
 import { CLES_GARDEES, collectionReduite, preferencesGardees } from './reinitialisation';
 import { validerImportees, type EtiquettesImportees } from './sauvegardeRegistre';
-import { VERSION_SUIVI, suiviVide, validerLancements, issueDe, type LancementVente, type SuiviVentes, type VenteTerminee } from './ventes';
+import { VERSION_SUIVI, suiviVide, validerLancements, validerTrajectoires, resultatDeVente, issueDe, type LancementVente, type SuiviVentes, type VenteTerminee } from './ventes';
 
 const CLE = 'collection';
 const CLE_PREFERENCES = 'preferences';
@@ -529,13 +529,13 @@ export async function chargerSuiviVentes(): Promise<SuiviVentes> {
   const aTraiter = Array.isArray(suivi.aTraiter) ? suivi.aTraiter.filter((i): i is string => typeof i === 'string').slice(-50) : undefined;
   const sansVerdict: Record<string, number> = {};
   if (estObjet(suivi.sansVerdict)) for (const [id, le] of Object.entries(suivi.sansVerdict)) if (typeof le === 'number' && Number.isSafeInteger(le) && le > 0) sansVerdict[id] = le;
-  return { ...suivi, nonVentes, finsVues, aTraiter, sansVerdict };
+  return { ...suivi, nonVentes, finsVues, aTraiter, sansVerdict, trajectoires: validerTrajectoires(suivi.trajectoires) };
 }
 
 export async function enregistrerSuiviVentes(suivi: SuiviVentes): Promise<void> {
   await chrome.storage.local.set({ [CLE_SUIVI_VENTES]: suivi });
   // Cumul des enchères terminées (Alexis, 2026-11-24) : l’historique du site est borné, le calcul des heures fortes garde tout.
-  await noterResultatsVentes(suivi.terminees).catch(() => undefined);
+  await noterResultatsVentes(suivi.terminees, suivi.trajectoires).catch(() => undefined);
 }
 
 /** Enchères terminées du joueur (rendement par heure de mise en vente), 500 au plus ; valeur illisible : liste vide. */
@@ -548,14 +548,17 @@ export async function chargerResultatsVentes(): Promise<EvenementVente[]> {
 
 let fileResultats: Promise<unknown> = Promise.resolve();
 
-/** Ajoute les enchères terminées pas encore comptées (clé : heure de mise en vente ; les annulées sont ignorées). */
-export function noterResultatsVentes(terminees: readonly VenteTerminee[]): Promise<EvenementVente[]> {
+/**
+ * Ajoute les enchères terminées pas encore comptées (clé : heure de mise en vente ; les annulées sont ignorées), avec leur
+ * durée, leurs prix et, si le suivi les a vues en cours, leurs mises datées (2026-11-30).
+ */
+export function noterResultatsVentes(terminees: readonly VenteTerminee[], trajectoires: Readonly<Record<string, PointPrix[]>> = {}): Promise<EvenementVente[]> {
   const tache = fileResultats.then(async () => {
     const actuels = await chargerResultatsVentes();
     const connus = new Set(actuels.map((e) => e.at));
     const nouveaux = terminees
       .filter((v) => issueDe(v) !== 'annulee' && !connus.has(v.creeLe))
-      .map((v): EvenementVente => ({ type: 'resultat', at: v.creeLe, poids: poidsResultat({ ...v, vendue: issueDe(v) === 'vendue' }) }));
+      .map((v) => resultatDeVente(v, Object.hasOwn(trajectoires, v.id) ? trajectoires[v.id] : undefined));
     if (nouveaux.length === 0) return actuels;
     const suite = [...actuels, ...nouveaux].sort((a, b) => a.at - b.at).slice(-MAX_RESULTATS_VENTES);
     await chrome.storage.local.set({ [CLE_RESULTATS_VENTES]: { version: VERSION_VENTES, evenements: suite } });

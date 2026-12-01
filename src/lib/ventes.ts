@@ -10,6 +10,7 @@
  * d’une heure de fin (`end_at`) qui avance d’une relecture à l’autre.
  */
 import { estEntier, estObjet, tronquer } from './valider'
+import { monteesDe, poidsResultat, type EvenementVente, type PointPrix } from './affluence'
 
 export const VERSION_SUIVI = 1
 
@@ -90,7 +91,102 @@ export interface SuiviVentes {
   aTraiter?: string[]
   /** Enchères disparues de la liste en cours sans être encore dans l’historique (verdict inconnu) : id → date de disparition. */
   sansVerdict?: Record<string, number>
+  /**
+   * Trajectoire de chaque enchère suivie (Alexis, 2026-11-30 : relever quand les prix montent) : id → lectures
+   * `[instant, valeur captée]`, relevées par les lectures déjà faites par le suivi (aucune requête de plus). Gardée tant que
+   * l’enchère est en cours ou dans l’historique lu, pour dater les mises de l’enchère terminée.
+   */
+  trajectoires?: Record<string, PointPrix[]>
 }
+
+/**
+ * Enchère terminée telle qu’elle entre dans l’analyse des heures fortes : mise en vente, fin réelle, prix de départ et final,
+ * et, si le suivi l’a vue en cours, ses hausses de valeur captée datées (`montees`). Le rendement `poids` reste celui d’avant
+ * (compatibilité avec les fichiers des autres PC).
+ */
+export function resultatDeVente(v: VenteTerminee, trajectoire?: readonly PointPrix[]): EvenementVente {
+  const vendue = issueDe(v) === 'vendue'
+  const e: EvenementVente = { type: 'resultat', at: v.creeLe, poids: poidsResultat({ ...v, vendue }), depart: v.prixDepart }
+  if (vendue && v.prixFinal !== null && v.prixFinal > 0) e.final = v.prixFinal
+  if (v.finLe > v.creeLe) {
+    e.finLe = v.finLe
+    if (trajectoire !== undefined && trajectoire.length > 0) e.montees = monteesDe(trajectoire, v.creeLe, v.finLe)
+  }
+  return e
+}
+
+/** Trajectoires lues du stockage : identifiants et points illisibles écartés, tailles bornées. */
+export function validerTrajectoires(brut: unknown): Record<string, PointPrix[]> {
+  const sortie: Record<string, PointPrix[]> = {}
+  if (!estObjet(brut)) return sortie
+  for (const [id, points] of Object.entries(brut)) {
+    if (Object.keys(sortie).length >= MAX_TRAJECTOIRES) break
+    if (id === '' || id.length > 80 || !Array.isArray(points)) continue
+    const lus: PointPrix[] = []
+    for (const p of points.slice(-MAX_POINTS_TRAJECTOIRE)) {
+      if (!Array.isArray(p) || p.length !== 2) continue
+      const [t, valeur] = p as unknown[]
+      if (typeof t !== 'number' || !Number.isSafeInteger(t) || t <= 0 || prix(valeur) === null) continue
+      if (lus.length > 0 && t < lus[lus.length - 1]![0]) continue
+      lus.push([t, prix(valeur)!])
+    }
+    if (lus.length > 0) sortie[id] = lus
+  }
+  return sortie
+}
+
+/** Lectures gardées par enchère (deux par palier de prix, soit 60 hausses au plus) et enchères suivies (en cours et historique lu). */
+export const MAX_POINTS_TRAJECTOIRE = 122
+const MAX_TRAJECTOIRES = MAX_ACTIVES + MAX_TERMINEES
+
+/** Valeur captée d’une enchère en cours : 0 sans mise, sinon le prix de la mise la plus haute. */
+export const valeurCaptee = (v: Pick<VenteActive, 'avecMise' | 'prixActuel'>): number => (v.avecMise ? v.prixActuel : 0)
+
+/**
+ * Trajectoires à jour : la première lecture est la mise en vente (valeur 0), puis chaque palier de valeur captée garde sa
+ * première et sa dernière lecture.
+ * Une enchère terminée suivie reçoit un dernier point à sa fin : le prix final si elle est vendue (la mise de la dernière
+ * minute est ainsi datée entre la dernière lecture et la fin). Les enchères sorties des listes du site sont oubliées.
+ */
+function fusionnerTrajectoires(precedent: SuiviVentes, lecture: LectureVentes, maintenant: number): Record<string, PointPrix[]> {
+  const avant = precedent.trajectoires ?? {}
+  const sortie: Record<string, PointPrix[]> = {}
+  // Un palier (valeur inchangée) garde sa première et sa dernière lecture : une hausse est ainsi datée entre la dernière
+  // lecture sans elle et la première avec elle, à la précision des lectures (5 min, 10 s dans la dernière minute).
+  const ajouter = (id: string, points: PointPrix[], t: number, valeur: number): void => {
+    const dernier = points[points.length - 1]
+    const avantDernier = points[points.length - 2]
+    const instant = Math.max(t, dernier?.[0] ?? t)
+    if (dernier !== undefined && dernier[1] === valeur && avantDernier !== undefined && avantDernier[1] === valeur) points[points.length - 1] = [instant, valeur]
+    else points.push([instant, valeur])
+    sortie[id] = points.slice(-MAX_POINTS_TRAJECTOIRE)
+  }
+  for (const v of lecture.actives) {
+    if (Object.keys(sortie).length >= MAX_TRAJECTOIRES) break
+    const points: PointPrix[] = Object.hasOwn(avant, v.id) ? [...avant[v.id]!] : [[v.creeLe, 0]]
+    ajouter(v.id, points, Math.min(maintenant, v.finLe), valeurCaptee(v))
+  }
+  for (const v of lecture.terminees) {
+    if (Object.keys(sortie).length >= MAX_TRAJECTOIRES) break
+    if (!Object.hasOwn(avant, v.id) || Object.hasOwn(sortie, v.id)) continue
+    const finale = issueDe(v) === 'vendue' && v.prixFinal !== null ? v.prixFinal : null
+    const points = [...avant[v.id]!]
+    if (finale === null) sortie[v.id] = points.slice(-MAX_POINTS_TRAJECTOIRE)
+    else ajouter(v.id, points, v.finLe, finale)
+  }
+  // Enchère sortie de la liste en cours sans être encore dans l’historique (« sans verdict ») : sa trajectoire attend son
+  // verdict, sinon la mise de la dernière minute ne serait jamais datée. Oubliée après `GARDE_TRAJECTOIRE_MS` sans nouvelle.
+  for (const [id, points] of Object.entries(avant)) {
+    if (Object.keys(sortie).length >= MAX_TRAJECTOIRES) break
+    if (Object.hasOwn(sortie, id)) continue
+    const derniere = points[points.length - 1]
+    if (derniere !== undefined && maintenant - derniere[0] <= GARDE_TRAJECTOIRE_MS) sortie[id] = points
+  }
+  return sortie
+}
+
+/** Temps pendant lequel la trajectoire d’une enchère disparue des listes attend son verdict (l’historique peut tarder). */
+export const GARDE_TRAJECTOIRE_MS = 2 * 60 * 60_000
 
 /** Attente du verdict d’une enchère disparue avant de repartir sans lui (la relance ne s’arrête jamais pour autant). */
 export const VERDICT_ATTENTE_MS = 2 * 60_000
@@ -228,6 +324,7 @@ export function fusionnerSuivi(precedent: SuiviVentes, lecture: LectureVentes, m
     terminees: lecture.terminees,
     ...compterNonVentes(precedent, lecture.terminees),
     ...fileDesFins(precedent, lecture, maintenant),
+    trajectoires: fusionnerTrajectoires(precedent, lecture, maintenant),
   }
 }
 
