@@ -23,7 +23,7 @@ Décision : B. Les pièges (Four crématoire, Cambuses nord-américaines, Longmo
 
 ## Catégorie du site (`card.category`, ajout du 2026-12-02)
 
-Le site renvoie déjà un court descripteur par carte dans `my-collection` (ex. « pilote automobile turc », parfois nul). Il est maintenant lu et rangé dans `description` quand celle-ci est vide, sans requête de plus. Options à comparer sur le banc : A titre seul, A' titre + catégorie, B + résumé global, C + résumé en repli. Les 277 cartes du banc n'ont pas de catégorie : seule la comparaison A / A' sur l'exemple « Salih Yoluç » (aucun thème → au moins un thème) est mesurée. À reprendre : mesurer A' à grande échelle une fois les catégories stockées après une synchro.
+Le site renvoie déjà un court descripteur par carte dans `my-collection` (ex. « pilote automobile turc », parfois nul). Il est maintenant lu et rangé dans `description` quand celle-ci est vide, sans requête de plus. Options à comparer sur le banc : A titre seul, A' titre + catégorie, B + résumé global, C + résumé en repli. Les 277 cartes du banc n'ont pas de catégorie : seule la comparaison A / A' sur l'exemple un cas fictif (« Mehmet Kaya-Test ») (aucun thème → au moins un thème) est mesurée. À reprendre : mesurer A' à grande échelle une fois les catégories stockées après une synchro.
 
 ## Tâche planifiée : réévaluation complète de la collection (Alexis, 2026-12-02)
 

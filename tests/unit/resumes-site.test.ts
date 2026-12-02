@@ -170,9 +170,9 @@ describe('résumés : apport sur les thèmes (Kim Jong Un, introduction publique
 
 describe('descripteur « category » du site (relevé d’Alexis, 2026-12-02)', () => {
   it('donne un thème à une carte lue par l’API, sans requête de plus', () => {
-    // Cartes citées par Alexis : « Salih Yoluç » → « pilote automobile turc » ; l'autre carte a `category: null`.
-    const sans = themesPrincipaux({ titre: 'Salih Yoluç', description: '' })
-    const avec = themesPrincipaux({ titre: 'Salih Yoluç', description: 'pilote automobile turc' })
+    // Exemple fictif calqué sur un cas réel : « Mehmet Kaya-Test » → « pilote automobile turc » ; l'autre carte a `category: null`.
+    const sans = themesPrincipaux({ titre: 'Mehmet Kaya-Test', description: '' })
+    const avec = themesPrincipaux({ titre: 'Mehmet Kaya-Test', description: 'pilote automobile turc' })
     expect(sans).toEqual([])
     expect(avec.length).toBeGreaterThan(0)
   })
