@@ -39,12 +39,12 @@ export interface DependancesResumes {
 
 export type IssueResumes =
   | { issue: 'terminee'; lues: number }
-  /** `pauseSite` : pause demandée par le site (401, 429), à partager avec les autres pages de gestion. */
+  /** `pauseSite` : refus du site (401, 429, 403), à partager avec les autres pages de gestion (30 min pour un 403 suspendu ici). */
   | { issue: 'interrompue'; lues: number; reprendreApres: number | null; cause: string; pauseSite: boolean };
 
 /**
  * Lit les résumés de `cartes`, dans l'ordre. Arrêts : 401, 429 (pause de 30 min), 403 (suspendue jusqu'au rechargement,
- * `reprendreApres: null`), absence de jeton, vérification anti-bot (jamais contournée), 3 échecs de suite, arrêt du joueur ou
+ * `reprendreApres: null`, et 30 min pour les autres pages), absence de jeton, vérification anti-bot (jamais contournée), 3 échecs de suite, arrêt du joueur ou
  * condition `peutLire` perdue (une synchro ou un lot démarre : la lecture cède la place). Jamais d'erreur levée.
  */
 export async function lireResumes(cartes: readonly CarteAResumer[], deps: DependancesResumes): Promise<IssueResumes> {
@@ -93,7 +93,7 @@ export async function lireResumes(cartes: readonly CarteAResumer[], deps: Depend
     // Arrêts : mêmes codes que toute lecture de l'extension ; l'anti-bot est signalé par `cause` et jamais contourné.
     const code = r?.codeHttp ?? null;
     if (code === 401 || code === 429) return finir(`le site a répondu ${code}`, deps.now() + PAUSE_RESUMES_MS, true);
-    if (code === 403) return finir('le site a répondu 403', null);
+    if (code === 403) return finir('le site a répondu 403', null, true);
     if (r !== null && r.classe === 'arret') return finir('session absente', deps.now() + PAUSE_RESUMES_COURTE_MS);
     echecs++;
     if (echecs >= MAX_ECHECS_RESUMES) return finir('échecs de suite', deps.now() + PAUSE_RESUMES_COURTE_MS);

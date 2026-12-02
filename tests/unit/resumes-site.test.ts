@@ -116,7 +116,7 @@ describe('résumés : exécutant', () => {
     expect(Object.keys(t.marques())).toEqual(['commune|Bravo', 'commune|Charlie'])
     expect(t.transport.mock.calls[0]![0]).toEqual({ type: 'lecture', idCarte: 'commune|Alpha', cible: 'resume', idCarteSite: ID1 })
   })
-  it('401 et 429 : pause de 30 min ; 403 : suspendue ; jeton absent : reprise plus tard ; ce qui est lu est gardé', async () => {
+  it('401 et 429 : pause de 30 min ; 403 : suspendue (et partagée) ; jeton absent : reprise plus tard ; ce qui est lu est gardé', async () => {
     for (const code of [401, 429]) {
       const t = deps([ok('Alpha est un film.'), { classe: 'echec', codeHttp: code, cause: 'action non disponible' }])
       const issue = await lireResumes(liste, t.d)
@@ -125,7 +125,7 @@ describe('résumés : exécutant', () => {
       expect(t.transport).toHaveBeenCalledTimes(2)
     }
     const t403 = deps([{ classe: 'echec', codeHttp: 403, cause: 'action non disponible' }])
-    expect(await lireResumes(liste, t403.d)).toMatchObject({ issue: 'interrompue', reprendreApres: null, pauseSite: false })
+    expect(await lireResumes(liste, t403.d)).toMatchObject({ issue: 'interrompue', reprendreApres: null, pauseSite: true })
     const tJeton = deps([{ classe: 'arret', codeHttp: null, cause: 'jeton-absent' }])
     expect(await lireResumes(liste, tJeton.d)).toMatchObject({ issue: 'interrompue' })
   })
@@ -197,16 +197,16 @@ describe('résumés : réseau et protocole', () => {
   })
 })
 
-describe('résumés : apport sur les thèmes (Kim Jong Un, introduction publique de Wikipédia)', () => {
-  const resume = 'Kim Jong Un est un homme d’État nord-coréen, actuel dirigeant suprême de la Corée du Nord, où il occupe les postes de président, puis de secrétaire général du Parti du travail de Corée, de commandant suprême de l’Armée populaire de Corée. Il dirige un régime autoritaire et dictatorial. Il rencontre le président sud-coréen Moon Jae-in, puis le président américain Donald Trump à Singapour. Il menace de guerre nucléaire les États-Unis et le Japon, et fait procéder à des tests de missiles balistiques.'
+describe('résumés : apport sur les thèmes (dirigeant fictif, introduction de forme Wikipédia)', () => {
+  const resume = 'Ardo Velkan-Test est un homme d’État velkanien, actuel dirigeant suprême de la République de Velkanie, où il occupe les postes de président, puis de secrétaire général du Parti du peuple velkanien, de commandant suprême de l’Armée populaire. Il dirige un régime autoritaire et dictatorial. Il rencontre le président de la Morvanie voisine, puis le président d’Ostrelie lors d’un sommet. Il menace de guerre ses voisins et fait procéder à des tests de missiles balistiques.'
   it('le titre seul ne donne rien ; avec le résumé, des thèmes de politique et de pays apparaissent', () => {
-    const sans = themesPrincipaux({ titre: 'Kim Jong Un', description: '' })
-    const avec = themesPrincipaux({ titre: 'Kim Jong Un', description: descriptionDepuisResume(resume) })
+    const sans = themesPrincipaux({ titre: 'Ardo Velkan-Test', description: '' })
+    const avec = themesPrincipaux({ titre: 'Ardo Velkan-Test', description: descriptionDepuisResume(resume) })
     // Mesure du 2026-12-02 : sans résumé [], avec résumé ['politique'].
     expect(sans).toEqual([])
     expect(avec).toContain('politique')
     // Même résultat par le champ `resume`, utilisé en repli par le moteur de thèmes.
-    expect(themesPrincipaux({ titre: 'Kim Jong Un', description: '', resume: descriptionDepuisResume(resume) })).toEqual(avec)
+    expect(themesPrincipaux({ titre: 'Ardo Velkan-Test', description: '', resume: descriptionDepuisResume(resume) })).toEqual(avec)
   })
   it('repli seulement : une carte déjà classée par sa catégorie garde ses thèmes, le résumé n’y ajoute rien', () => {
     const parCategorie = themesPrincipaux({ titre: 'Mehmet Kaya-Test', description: 'pilote automobile turc' })

@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import type { Carte } from '../lib/collection';
 import { INTERVALLE_MS } from '../lib/file';
 import { gigueAleatoire } from '../lib/gigue';
+import { pauseActive } from '../lib/reprise';
 import { appliquerResumes, cartesAResumer } from '../lib/resumesSite';
 import { sansThemeLocal, titreLuParWikipedia } from '../lib/themes';
 import { creerVerrouRequete } from '../lib/verrouRequete';
@@ -10,6 +11,7 @@ import {
   chargerCollection,
   chargerEtatResumes,
   chargerEtatSynchro,
+  chargerExecution,
   chargerSyncAuto,
   chargerVerrouRequete,
   demarragePermet,
@@ -32,7 +34,7 @@ const CONTROLE_MS = 60_000;
 const NOM_VERROU_RESUMES = 'wm-lecture-resumes';
 
 // État de module : survit au démontage du composant. `null` = suspendue jusqu'au rechargement de la page (403).
-// La pause demandée par le site (401, 429) est, elle, écrite dans le stockage (`resumesSite`) pour toutes les pages.
+// Le refus du site (401, 429 ; 403 pour 30 min) est aussi écrit dans le stockage (`resumesSite`) pour toutes les pages.
 let reprendreApres: number | null = 0;
 let enCours = false;
 
@@ -59,7 +61,7 @@ const verrou = creerVerrouRequete({
  * Lecture de fond des résumés du site (Alexis, 2026-12-02 : « une attribution des tags plus précise ») : une fois par carte,
  * après les autres opérations (jamais pendant une synchro, un lot ou le démarrage), et **seulement pour les cartes restées sans
  * thème fiable** après Wikipédia. Le résumé (introduction de l'article) est rangé dans `resume`, utilisé en repli par les thèmes. Mêmes arrêts que toute lecture : 401 et 429 (pause de
- * 30 min), 403 (suspendue jusqu'au rechargement), anti-bot jamais contourné. Aucune requête sans onglet WikiMasters ouvert.
+ * 30 min), 403 (suspendue jusqu'au rechargement, 30 min pour les autres pages), pause d'un lot, anti-bot jamais contourné. Aucune requête sans onglet WikiMasters ouvert.
  */
 const LectureResumes: React.FC<Props> = ({ cartes, prete }) => {
   const [restantes, setRestantes] = useState<number | null>(null);
@@ -82,9 +84,16 @@ const LectureResumes: React.FC<Props> = ({ cartes, prete }) => {
       const ctx = contexteExecution();
       if (ctx.execution.raisonsDesactivation().length > 0) return false;
       if (!(await demarragePermet('pret').catch(() => false))) return false;
-      const [bail, etat] = await Promise.all([chargerBailSynchro().catch(() => null), chargerEtatSynchro().catch(() => null)]);
+      const [bail, etat, execution] = await Promise.all([
+        chargerBailSynchro().catch(() => null),
+        chargerEtatSynchro().catch(() => null),
+        // État d'exécution illisible : prudence, rien n'est lu.
+        chargerExecution().catch(() => undefined),
+      ]);
       if (bail !== null && bail > Date.now()) return false;
       if (etat !== null && etat.arretJusqua !== null && etat.arretJusqua > Date.now()) return false;
+      // Pause de 30 min d'un lot après un 401 ou un 429 (même hôte Supabase pour les étiquettes) : aucune requête pendant ce temps.
+      if (execution === undefined || (execution !== null && pauseActive(execution.pauseJusqua, Date.now()))) return false;
       return true;
     };
 
@@ -124,7 +133,8 @@ const LectureResumes: React.FC<Props> = ({ cartes, prete }) => {
           progression: (n) => vivant && setRestantes(n),
         });
       if (issue.issue === 'interrompue') {
-        if (issue.pauseSite && issue.reprendreApres !== null) await enregistrerPauseResumes(issue.reprendreApres).catch(() => undefined);
+        // 401, 429 : pause de 30 min pour toutes les pages ; 403 : suspendue ici jusqu'au rechargement, 30 min pour les autres pages.
+        if (issue.pauseSite) await enregistrerPauseResumes(issue.reprendreApres ?? Date.now() + PAUSE_RESUMES_MS).catch(() => undefined);
         reprendreApres = issue.reprendreApres;
       }
     };
