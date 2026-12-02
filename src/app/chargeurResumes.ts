@@ -4,7 +4,7 @@
 // gigue entre deux débuts). Une carte n'est lue qu'une fois : le texte va dans son champ `resume` (`''` si le site n'en a pas) ;
 // une marque durable (`resumesSite`) ne sert qu'à redemander, après 30 jours, un résumé absent ou trop court.
 import type { Action, ResultatAction } from '../lib/actions';
-import { SEUIL_DESCRIPTION_COURTE, longueurResume, type CarteAResumer, type MarquesResumes } from '../lib/resumesSite';
+import { REDEMANDE_APRES_ECHEC_MS, REDEMANDE_SANS_RESUME_MS, SEUIL_DESCRIPTION_COURTE, longueurResume, type CarteAResumer, type MarquesResumes } from '../lib/resumesSite';
 
 /** Pause après un 401 ou un 429 (comme toute lecture de l'extension). */
 export const PAUSE_RESUMES_MS = 30 * 60_000;
@@ -96,6 +96,9 @@ export async function lireResumes(cartes: readonly CarteAResumer[], deps: Depend
     if (code === 403) return finir('le site a répondu 403', null, true);
     if (r !== null && r.classe === 'arret') return finir('session absente', deps.now() + PAUSE_RESUMES_COURTE_MS);
     echecs++;
+    // Échec ordinaire : la carte est marquée pour être retentée le lendemain (une carte qui échoue à chaque fois ne bloque plus
+    // la tête de liste). Une carte déjà lue garde un délai d'un jour aussi (marque datée comme une lecture d'il y a 29 jours).
+    marques[carte.id] = carte.dejaLu === true ? Math.max(0, deps.now() - REDEMANDE_SANS_RESUME_MS + REDEMANDE_APRES_ECHEC_MS) : deps.now();
     if (echecs >= MAX_ECHECS_RESUMES) return finir('échecs de suite', deps.now() + PAUSE_RESUMES_COURTE_MS);
   }
   await vider();

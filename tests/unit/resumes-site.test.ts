@@ -1,16 +1,16 @@
 // Résumés des cartes lus sur le site (Alexis, 2026-12-02) : mise en forme, choix des cartes, exécutant, contrat réseau.
-// Données fictives, sauf l'introduction publique de Wikipédia citée pour mesurer l'apport sur les thèmes.
-import { describe, expect, it, vi } from 'vitest'
+// Données fictives (titres, identifiants et résumés inventés).
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Action, ResultatAction } from '../../src/lib/actions'
 import { TABLE_CONTRAT } from '../../src/lib/contrat'
-import { MAX_DESCRIPTION_RESUME, MAX_MARQUES_RESUMES, REDEMANDE_SANS_RESUME_MS, appliquerResumes, cartesAResumer, descriptionDepuisResume, validerEtatResumes, validerMarquesResumes } from '../../src/lib/resumesSite'
+import { MAX_DESCRIPTION_RESUME, MAX_MARQUES_RESUMES, REDEMANDE_APRES_ECHEC_MS, REDEMANDE_SANS_RESUME_MS, appliquerResumes, cartesAResumer, descriptionDepuisResume, marquerResumesRecus, validerEtatResumes, validerMarquesResumes } from '../../src/lib/resumesSite'
 import { validerOrdre, validerResultat } from '../../src/lib/messages'
 import { creerEmetteur } from '../../src/lib/reseau'
 import { MAX_ECHECS_RESUMES, MAX_RESUMES_PAR_PASSE, PAUSE_RESUMES_MS, lireResumes } from '../../src/app/chargeurResumes'
 import { meilleureDescription, meilleurResume, VERSION_SCHEMA } from '../../src/lib/collection'
 import { appliquerImport, creerSauvegarde, lireSauvegarde, serialiserSauvegarde, type Donnees } from '../../src/lib/sauvegarde'
 import { preferencesParDefaut } from '../../src/lib/tri'
-import { themesPrincipaux } from '../../src/lib/themes'
+import { aThemesIA, definirThemesIA, sansThemeAvantResume, sansThemeLocal, themesDeCarte, themesPrincipaux } from '../../src/lib/themes'
 import { cacheIAVide, cartesAClasser } from '../../src/lib/classificationIA'
 import type { Carte } from '../../src/lib/collection'
 
@@ -129,11 +129,12 @@ describe('résumés : exécutant', () => {
     const tJeton = deps([{ classe: 'arret', codeHttp: null, cause: 'jeton-absent' }])
     expect(await lireResumes(liste, tJeton.d)).toMatchObject({ issue: 'interrompue' })
   })
-  it('échecs ordinaires : la carte est sautée sans marque, 3 de suite arrêtent la passe', async () => {
+  it('échecs ordinaires : la carte est sautée et marquée pour le lendemain, 3 de suite arrêtent la passe', async () => {
     const mauvais: ResultatAction = { classe: 'inconnu', codeHttp: 500, cause: 'réponse hors contrat' }
     const t = deps([mauvais, ok('Bravo est un film.'), mauvais])
     expect((await lireResumes(liste, t.d)).issue).toBe('terminee')
-    expect(Object.keys(t.marques())).toEqual(['commune|Bravo'])
+    // Alpha et Charlie ont échoué : marqués, ils ne bloquent plus la tête de liste à la passe suivante.
+    expect(t.marques()).toEqual({ 'commune|Alpha': 5000, 'commune|Bravo': 5000, 'commune|Charlie': 5000 })
     const t3 = deps(Array.from({ length: MAX_ECHECS_RESUMES }, () => mauvais))
     expect((await lireResumes([...liste, ...liste], t3.d)).issue).toBe('interrompue')
     expect(t3.transport).toHaveBeenCalledTimes(MAX_ECHECS_RESUMES)
@@ -197,6 +198,40 @@ describe('résumés : réseau et protocole', () => {
   })
 })
 
+describe('résumés : échecs et résumés reçus d’ailleurs', () => {
+  const JOUR = 24 * 3_600_000
+  const maintenant = 100 * JOUR
+  it('une carte jamais lue qui a échoué est retentée le lendemain ; une carte déjà lue garde aussi un jour', async () => {
+    const jamais = carte('commune|Alpha')
+    const dejaLue = { ...carte('commune|Bravo'), resume: '' } as Carte
+    const ids = { 'commune|Alpha': ID1, 'commune|Bravo': ID2 }
+    const tous = () => true
+    // Liste : la carte déjà lue porte `dejaLu`.
+    expect(cartesAResumer([jamais, dejaLue], ids, {}, maintenant, tous)).toEqual([
+      { id: 'commune|Alpha', titre: 'Alpha', idCarteSite: ID1 },
+      { id: 'commune|Bravo', titre: 'Bravo', idCarteSite: ID2, dejaLu: true },
+    ])
+    let marques: Record<string, number> = {}
+    const mauvais: ResultatAction = { classe: 'inconnu', codeHttp: 500, cause: 'réponse hors contrat' }
+    await lireResumes(cartesAResumer([jamais, dejaLue], ids, {}, maintenant, tous), {
+      transport: async () => mauvais, avecVerrou: (f) => f(), now: () => maintenant, peutLire: async () => true,
+      chargerMarques: async () => ({}), enregistrerMarques: async (m) => { marques = m }, appliquer: async () => undefined,
+    })
+    expect(cartesAResumer([jamais, dejaLue], ids, marques, maintenant + JOUR - 1, tous)).toEqual([])
+    expect(cartesAResumer([jamais, dejaLue], ids, marques, maintenant + JOUR, tous).map((c) => c.titre)).toEqual(['Alpha', 'Bravo'])
+    expect(REDEMANDE_APRES_ECHEC_MS).toBe(JOUR)
+  })
+  it('un résumé court reçu d’un autre PC est marqué ici, donc pas relu ; rien à faire sinon', () => {
+    const recue = { ...carte('commune|Alpha'), resume: '' } as Carte
+    const longue = { ...carte('commune|Bravo'), resume: 'Bravo est un film. '.repeat(10) } as Carte
+    const vendue = { ...carte('commune|Charlie'), resume: '', idsSite: null, quantite: 0 } as unknown as Carte
+    const marques = marquerResumesRecus([recue, longue, vendue, carte('commune|Delta')], {}, maintenant)
+    expect(marques).toEqual({ 'commune|Alpha': maintenant })
+    expect(cartesAResumer([recue], { 'commune|Alpha': ID1 }, marques!, maintenant + JOUR, () => true)).toEqual([])
+    expect(marquerResumesRecus([recue], { 'commune|Alpha': 1 }, maintenant)).toBeNull()
+  })
+})
+
 describe('résumés : apport sur les thèmes (dirigeant fictif, introduction de forme Wikipédia)', () => {
   const resume = 'Ardo Velkan-Test est un homme d’État velkanien, actuel dirigeant suprême de la République de Velkanie, où il occupe les postes de président, puis de secrétaire général du Parti du peuple velkanien, de commandant suprême de l’Armée populaire. Il dirige un régime autoritaire et dictatorial. Il rencontre le président de la Morvanie voisine, puis le président d’Ostrelie lors d’un sommet. Il menace de guerre ses voisins et fait procéder à des tests de missiles balistiques.'
   it('le titre seul ne donne rien ; avec le résumé, des thèmes de politique et de pays apparaissent', () => {
@@ -212,6 +247,28 @@ describe('résumés : apport sur les thèmes (dirigeant fictif, introduction de 
     const parCategorie = themesPrincipaux({ titre: 'Mehmet Kaya-Test', description: 'pilote automobile turc' })
     expect(parCategorie.length).toBeGreaterThan(0)
     expect(themesPrincipaux({ titre: 'Mehmet Kaya-Test', description: 'pilote automobile turc', resume: descriptionDepuisResume(resume) })).toEqual(parCategorie)
+  })
+  describe('l’IA passe avant le résumé', () => {
+    afterEach(() => definirThemesIA(new Map(), new Set()))
+    const c = { titre: 'Ardo Velkan-Test', description: '', resume: descriptionDepuisResume(resume) }
+    it('un classement déjà donné par l’IA n’est jamais remplacé par le résumé', () => {
+      definirThemesIA(new Map([['Ardo Velkan-Test', ['cinema']]]), new Set(['Ardo Velkan-Test']))
+      expect(themesPrincipaux(c)).toEqual(['cinema'])
+      expect(themesDeCarte(c)).toContain('cinema')
+      expect(themesDeCarte(c)).not.toContain('politique')
+      // La lecture de fond ne demande pas le résumé d'une carte classée par l'IA.
+      expect(aThemesIA('Ardo Velkan-Test')).toBe(true)
+    })
+    it('une carte passée par l’IA sans thème (liste vide) est classée par son résumé', () => {
+      definirThemesIA(new Map([['Ardo Velkan-Test', []]]), new Set(['Ardo Velkan-Test']))
+      expect(aThemesIA('Ardo Velkan-Test')).toBe(false)
+      expect(themesPrincipaux(c)).toContain('politique')
+      expect(themesDeCarte(c)).toContain('politique')
+    })
+    it('classée par son résumé, la carte n’est plus « sans thème » pour l’IA, mais reste à lire par Wikipédia', () => {
+      expect(sansThemeLocal(c)).toBe(false)
+      expect(sansThemeAvantResume(c)).toBe(true)
+    })
   })
 })
 

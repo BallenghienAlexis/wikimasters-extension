@@ -3,8 +3,8 @@ import type { Carte } from '../lib/collection';
 import { INTERVALLE_MS } from '../lib/file';
 import { gigueAleatoire } from '../lib/gigue';
 import { pauseActive } from '../lib/reprise';
-import { appliquerResumes, cartesAResumer } from '../lib/resumesSite';
-import { sansThemeLocal, titreLuParWikipedia } from '../lib/themes';
+import { appliquerResumes, cartesAResumer, marquerResumesRecus } from '../lib/resumesSite';
+import { aThemesIA, sansThemeLocal, titreLuParWikipedia } from '../lib/themes';
 import { creerVerrouRequete } from '../lib/verrouRequete';
 import {
   chargerBailSynchro,
@@ -109,10 +109,18 @@ const LectureResumes: React.FC<Props> = ({ cartes, prete }) => {
     };
 
     const lirePasse = async (): Promise<void> => {
-      const [etat, { marques }] = await Promise.all([chargerEtatSynchro().catch(() => null), chargerEtatResumes().catch(() => ({ marques: {} }))]);
-      if (etat === null) return;
-      // Repli seulement : cartes encore sans thème fiable une fois leur lecture Wikipédia faite (« recherche approfondie »).
-      const liste = cartesAResumer(cartesRef.current, etat.cardIds, marques, Date.now(), (c) => titreLuParWikipedia(c.titre) && sansThemeLocal(c));
+      const [etat, etatResumes] = await Promise.all([chargerEtatSynchro().catch(() => null), chargerEtatResumes().catch(() => null)]);
+      if (etat === null || etatResumes === null) return;
+      // Résumés courts reçus d'un autre PC ou d'une sauvegarde : marqués ici, ils ne sont pas relus.
+      let { marques } = etatResumes;
+      const recues = marquerResumesRecus(cartesRef.current, marques, Date.now());
+      if (recues !== null) {
+        marques = recues;
+        await enregistrerMarquesResumes(recues).catch(() => undefined);
+      }
+      // Repli seulement : cartes encore sans thème fiable une fois leur lecture Wikipédia faite (« recherche approfondie »), et
+      // jamais une carte que l'IA a déjà classée (son classement prime sur le résumé).
+      const liste = cartesAResumer(cartesRef.current, etat.cardIds, marques, Date.now(), (c) => titreLuParWikipedia(c.titre) && sansThemeLocal(c) && !aThemesIA(c.titre));
       if (liste.length === 0) return;
       const issue = await lireResumes(liste, {
           transport: (ordre) => contexteExecution().execution.transport(ordre),

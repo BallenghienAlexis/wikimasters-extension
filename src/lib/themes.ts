@@ -412,19 +412,19 @@ export function themesDeCarte(carte: CarteThemes): string[] {
     for (const parent of PARENTS.get(id) ?? []) themes.add(parent);
   }
   // Thèmes fiables lus par le sens (définition, classes Wikidata) : ce sont ceux des étiquettes, ils ne doivent jamais laisser la carte en « autres ».
-  const locaux = themesLocauxAvecResume(carte);
-  if (themes.size === 0) {
-    for (const id of locaux) {
+  const locaux = themesPrincipauxLocaux(carte);
+  const ajouterAvecParents = (ids: Iterable<string>): void => {
+    for (const id of ids) {
       themes.add(id);
       for (const parent of PARENTS.get(id) ?? []) themes.add(parent);
     }
-  }
-  // Thèmes de l’IA : dernier recours, seulement si aucun thème local n’est retenu (sinon un cache ancien fausserait amis et favoris).
-  if (themesIA.has(carte.titre) && locaux.length === 0) {
-    for (const id of themesIA.get(carte.titre) ?? []) {
-      themes.add(id);
-      for (const parent of PARENTS.get(id) ?? []) themes.add(parent);
-    }
+  };
+  if (themes.size === 0) ajouterAvecParents(locaux);
+  // Thèmes de l’IA, puis du résumé du site : seulement si aucun thème local n’est retenu (sinon un cache ancien fausserait amis et
+  // favoris). L’IA passe avant le résumé : un classement déjà donné par l’IA n’est jamais remplacé (même ordre que `themesPrincipaux`).
+  if (locaux.length === 0) {
+    const ia = themesIA.get(carte.titre) ?? [];
+    ajouterAvecParents(ia.length > 0 ? ia : themesDuResume(carte));
   }
   return themes.size > 0 ? [...themes] : [THEME_AUTRES];
 }
@@ -515,6 +515,9 @@ export function definirTitresLusWikipedia(titres: ReadonlySet<string>): void {
 /** Vrai si la lecture Wikipédia/Wikidata du titre est à jour dans le cache (aucune relecture due). */
 export const titreLuParWikipedia = (titre: string): boolean => titresLusWikipedia.has(titre);
 
+/** Vrai si l’IA (API ou export manuel) a donné au moins un thème à ce titre : son classement prime sur le résumé du site. */
+export const aThemesIA = (titre: string): boolean => (themesIA.get(titre)?.length ?? 0) > 0;
+
 /**
  * Carte « épuisée » (Alexis, 2026-12-02) : elle a traversé toutes les étapes d’attribution des thèmes (mots-clés, Wikipédia, Wikidata
  * à jour, résumé du site, puis IA, dont l’export manuel) et n’a toujours aucun thème fiable. Une carte pas encore lue sur Wikipédia,
@@ -587,10 +590,19 @@ export function definirThemesAppris(themes: readonly ThemeAppris[]): void {
   versionSurcouches++;
 }
 
-/** La carte n’a aucun thème par les moyens locaux (mots-clés, Wikipédia, Wikidata), sans la surcouche IA. */
+/**
+ * La carte n’a aucun thème par les moyens locaux (mots-clés, catégorie, Wikipédia, Wikidata) ni par le résumé du site, sans la
+ * surcouche IA : c’est la liste des cartes à confier à l’IA, et celle dont le résumé reste utile à lire.
+ */
 export function sansThemeLocal(carte: CarteThemes): boolean {
   if (choisis(carte)) return false;
-  return themesLocauxAvecResume(carte).length === 0;
+  return themesPrincipauxLocaux(carte).length === 0 && themesDuResume(carte).length === 0;
+}
+
+/** Comme `sansThemeLocal`, sans le résumé : cartes à faire lire par Wikipédia, la source principale (comportement d’avant le résumé). */
+export function sansThemeAvantResume(carte: CarteThemes): boolean {
+  if (choisis(carte)) return false;
+  return themesPrincipauxLocaux(carte).length === 0;
 }
 
 // Thèmes « physiques » (animal, véhicule, astre, lieu naturel, science) : une personne, une œuvre ou une organisation ne les reçoit
@@ -614,19 +626,22 @@ const GENRES_HUMAINS: ReadonlySet<Genre> = new Set(['personne', 'oeuvre', 'organ
 export function themesPrincipaux(carte: CarteThemes): string[] {
   const manuels = choisis(carte);
   if (manuels) return manuels.slice(0, MAX_THEMES_CHOISIS);
-  const locaux = themesLocauxAvecResume(carte);
-  return locaux.length > 0 ? locaux : (themesIA.get(carte.titre) ?? []).slice(0, MAX_THEMES_PAR_CARTE);
+  const locaux = themesPrincipauxLocaux(carte);
+  if (locaux.length > 0) return locaux;
+  // L’IA, dernier recours des moyens de classement, passe avant le résumé : son classement n’est jamais remplacé.
+  const ia = themesIA.get(carte.titre) ?? [];
+  return ia.length > 0 ? ia.slice(0, MAX_THEMES_PAR_CARTE) : themesDuResume(carte);
 }
 
 /**
- * Résumé du site en **repli** (Alexis, 2026-12-02, option « résumé lors de la recherche approfondie », retenue par la mesure :
- * `specs/poc-themes/rapport-resume-2026-12-02.md`) : il n'est lu que si le titre, la description (descripteur `category` du site),
- * Wikipédia et Wikidata ne donnent aucun thème. Dans le process global, ses phrases secondaires ajoutaient de faux thèmes à des
- * cartes déjà bien classées ; en repli, il classe les cartes restées sans thème sans toucher aux autres.
+ * Thèmes tirés du résumé du site, utilisés en **repli** (Alexis, 2026-12-02, option « résumé lors de la recherche approfondie »,
+ * retenue par la mesure : `specs/poc-themes/rapport-resume-2026-12-02.md`) : seulement si le titre, la description (descripteur
+ * `category` du site), Wikipédia, Wikidata et l’IA ne donnent aucun thème (l’appelant le vérifie). Dans le process global, ses phrases
+ * secondaires ajoutaient de faux thèmes à des cartes déjà bien classées ; en repli, il classe les cartes restées sans thème sans
+ * toucher aux autres.
  */
-function themesLocauxAvecResume(carte: CarteThemes): string[] {
-  const base = themesPrincipauxLocaux(carte);
-  if (base.length > 0 || carte.resume === undefined || carte.resume.trim() === '') return base;
+function themesDuResume(carte: CarteThemes): string[] {
+  if (carte.resume === undefined || carte.resume.trim() === '') return [];
   return themesPrincipauxLocaux({ titre: carte.titre, description: descriptionDepuisResume(carte.resume, carte.description) || carte.description });
 }
 

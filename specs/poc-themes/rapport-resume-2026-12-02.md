@@ -42,12 +42,13 @@ Durée de déduction : 0,02 à 0,2 ms par carte pour toutes les options ; le co�
 - Une seule page de gestion lit à la fois (`navigator.locks`) ; la pause d'un 401 ou 429 est partagée entre pages (`resumesSite`).
 - Seules les cartes possédées sont lues ; 100 au plus par passe ; marques réservées aux résumés absents ou courts, si bien qu'une écriture perdue se rattrape à la passe suivante au lieu d'attendre 30 jours ; marques au-delà de 5 000 : les plus récentes gardées.
 - Catégorie : espaces réduits avant la limite de 200 caractères.
+- Revue du 2026-12-02 : l'IA passe avant le résumé (un classement de l'IA n'est jamais remplacé, une carte classée par l'IA n'est pas lue) ; pause d'un lot respectée ; 403 partagé 30 min entre pages ; carte en échec retentée le lendemain ; résumé court reçu d'un autre PC marqué à son arrivée.
 
 ## À reprendre
 
 - Rejouer le banc avec les vrais `summary` du site (jusqu'à 2 000 caractères) une fois lus : exporter une sauvegarde (le champ `resume` y figure) et remplacer les introductions Wikipédia. Si la précision du repli baisse avec des textes longs, couper le résumé aux deux ou trois premières phrases (sans effet mesurable sur les introductions courtes du banc, qui dépassent rarement deux phrases).
 - Concepts suivants, base = C : accord résumé + Wikidata comme confirmation ; pondération des phrases du résumé.
-- E2e léger de la ligne « Lecture en arrière-plan des résumés » : non fait.
+- E2e léger de la ligne « Lecture en arrière-plan des résumés » : non fait, détail dans `specs/poc-themes/retouches.md` § « À reprendre ».
 
 ## Tâche planifiée : réévaluation complète de la collection (Alexis, 2026-12-02)
 
