@@ -3,6 +3,7 @@ import { TYPES_ACTION, type TypeAction, type TypesDisponibles } from '../../src/
 import { appliquerImport, cacheIAVide, exporterEnFichiers, lireImportThemes, marquerExportes, titresPassesIA, validerCacheIA } from '../../src/lib/classificationIA'
 import { collectionVide, type Carte } from '../../src/lib/collection'
 import { construireLot } from '../../src/lib/lot'
+import { reverifierAction } from '../../src/lib/revision'
 import { registreVide } from '../../src/lib/registre'
 import { estProposable, estProposablePourDefausse, verdictCarte, versSelection } from '../../src/lib/selectionLot'
 import { definirSignauxWikipedia, definirThemesIA, definirTitresLusWikipedia, epuiseeDeThemes } from '../../src/lib/themes'
@@ -27,6 +28,20 @@ const epuiser = (titre = 'Zqxv Wplk'): void => {
   definirTitresLusWikipedia(new Set([titre]))
   definirThemesIA(new Map(), new Set([titre]))
 }
+
+describe('revérification d’une carte épuisée', () => {
+  const cfg = { maxVentesSimultanees: 5, longueurMaxEtiquette: 50, nomsExistants: [] }
+  const defausse = (id: string) => ({ type: 'defausse', idCarte: id, idExemplaire: `ex-${id}-1` }) as const
+  const enchere = (id: string) => ({ type: 'enchere', idCarte: id, idExemplaire: `ex-${id}-1`, prix: 1 }) as const
+  it('épuisée sous le plafond : défausse acceptée ; au-dessus : passée ; non épuisée : passée', () => {
+    const coll = { ...collectionVide(), cartes: [carte('a'), carte('b', { valeurMarchande: 80 })] }
+    expect(reverifierAction(defausse('a'), coll, registreVide(), cfg)).toBe('passee')
+    epuiser()
+    expect(reverifierAction(defausse('a'), coll, registreVide(), cfg)).toBe('ok')
+    expect(reverifierAction(defausse('b'), coll, registreVide(), cfg)).toBe('passee')
+    expect(reverifierAction(enchere('b'), coll, registreVide(), cfg)).toBe('ok')
+  })
+})
 
 describe('carte épuisée : toutes les étapes de thèmes faites (2026-12-02)', () => {
   it('sans passage par l’IA ou sans lecture Wikipédia à jour, la carte reste à classer', () => {
@@ -72,7 +87,7 @@ describe('carte épuisée : toutes les étapes de thèmes faites (2026-12-02)', 
     const defausse = construireLot({ ...collectionVide(), cartes: c }, registreVide(), { ...cfg, selection: { vendre: [], defausser: { a: 1 } } }, TOUS)
     expect(defausse.actions.filter((x) => x.type === 'defausse')).toHaveLength(1)
     const vente = construireLot({ ...collectionVide(), cartes: c }, registreVide(), { ...cfg, selection: { vendre: ['a'], defausser: {} } }, TOUS)
-    expect(vente.actions.filter((x) => x.type === 'enchere').length).toBeGreaterThanOrEqual(0)
+    expect(vente.actions.filter((x) => x.type === 'enchere').length + vente.ecartees.length).toBeGreaterThan(0)
     expect(vente.ecartees.some((e) => e.raison === 'a-classer')).toBe(false)
     expect(versSelection(c, new Map([['a', { choix: 'vendre', exemplaires: 1 }]]))).toEqual({ vendre: ['a'], defausser: {} })
     expect(versSelection(c, new Map([['a', { choix: 'defausser', exemplaires: 1 }]]))).toEqual({ vendre: [], defausser: { a: 1 } })

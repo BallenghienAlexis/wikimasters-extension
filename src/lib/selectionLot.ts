@@ -161,7 +161,7 @@ export function verdictCarte(c: Carte, preferences: Preferences, sansPrix: Reado
   })
   const raison = raisonNonProposable(c)
   // Carte épuisée (Alexis, 2026-12-02) : toutes les étapes de thèmes, export IA compris, sans résultat. Elle n’est plus « à classer » :
-  // elle suit la règle de valeur (défausse sous le plafond ou sans prix trouvé, sinon gardée), jamais une enchère.
+  // elle suit la règle de valeur (défausse sous le plafond ou sans prix trouvé, enchère au-dessus du plafond, gardée si le prix est inconnu).
   if (raison !== null && estProposablePourDefausse(c)) {
     const sansTheme = 'sans thème fiable après toutes les étapes (règles, Wikipédia, Wikidata, export IA)'
     if (c.ami !== null) return v('garder', 'ami', `carte réservée à ${c.ami}`, `Ami : ${c.ami}`, 1, [c.ami])
