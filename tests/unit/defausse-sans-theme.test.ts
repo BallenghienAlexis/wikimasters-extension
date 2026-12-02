@@ -86,42 +86,58 @@ describe('carte épuisée : toutes les étapes de thèmes faites (2026-12-02)', 
 })
 
 describe('état « passé par l’export IA »', () => {
-  const cartes = [{ titre: 'A', description: '' }, { titre: 'B', description: '' }, { titre: 'C', description: '' }]
-  const reponse = '{"A":["moto"]}'
+  const cartes = [{ titre: 'A', description: '' }, { titre: 'B', description: '' }, { titre: 'C', description: '' }, { titre: 'D', description: '' }]
+  const reponse = '{"A":["moto"],"B":["moto"]}'
+  const tous = new Set(['A', 'B', 'C', 'D'])
 
   it('un export note ses titres ; l’import note ceux que l’IA a omis', () => {
-    const fichiers = exporterEnFichiers(cartes, 3)
-    const exporte = marquerExportes(cacheIAVide(), fichiers, 'm')
-    expect(Object.keys(exporte.exportes ?? {}).sort()).toEqual(['A', 'B', 'C'])
-    const lu = lireImportThemes(reponse, new Set(['A', 'B', 'C']))
+    const exporte = marquerExportes(cacheIAVide(), exporterEnFichiers(cartes, 4), 'm')
+    expect(Object.keys(exporte.exportes ?? {}).sort()).toEqual(['A', 'B', 'C', 'D'])
+    const lu = lireImportThemes(reponse, tous)
     if (lu.type !== 'ok') throw new Error('import invalide')
     expect(lu.tronque).toBe(false)
     const apres = appliquerImport(exporte, lu.resultats, lu.tronque)
-    expect(apres.entrees).toEqual({ A: ['moto'], B: [], C: [] })
+    expect(apres.entrees).toEqual({ A: ['moto'], B: ['moto'], C: [], D: [] })
     expect(apres.exportes).toBeUndefined()
-    expect([...titresPassesIA(apres)].sort()).toEqual(['A', 'B', 'C'])
+    expect([...titresPassesIA(apres)].sort()).toEqual(['A', 'B', 'C', 'D'])
   })
 
   it('un fichier jamais répondu n’est pas noté', () => {
-    const exporte = marquerExportes(cacheIAVide(), exporterEnFichiers(cartes, 2), 'm') // [A,B] et [C]
-    const lu = lireImportThemes(reponse, new Set(['A', 'B', 'C']))
+    const exporte = marquerExportes(cacheIAVide(), exporterEnFichiers(cartes, 2), 'm') // [A,B] et [C,D]
+    const lu = lireImportThemes(reponse, tous)
     if (lu.type !== 'ok') throw new Error('import invalide')
     const apres = appliquerImport(exporte, lu.resultats, lu.tronque)
-    expect(apres.entrees).toEqual({ A: ['moto'], B: [] })
-    expect(apres.exportes).toEqual({ C: 'm-2' })
+    expect(apres.entrees).toEqual({ A: ['moto'], B: ['moto'] })
+    expect(apres.exportes).toEqual({ C: 'm-2', D: 'm-2' })
   })
 
   it('une réponse coupée ne note aucune carte omise', () => {
-    const exporte = marquerExportes(cacheIAVide(), exporterEnFichiers(cartes, 3), 'm')
-    const lu = lireImportThemes('{"A":["moto"]} {"B":["mo', new Set(['A', 'B', 'C']))
+    const exporte = marquerExportes(cacheIAVide(), exporterEnFichiers(cartes, 4), 'm')
+    const lu = lireImportThemes('{"A":["moto"],"B":["moto"]} {"C":["mo', tous)
     if (lu.type !== 'ok') throw new Error('import invalide')
     expect(lu.tronque).toBe(true)
+    expect(appliquerImport(exporte, lu.resultats, lu.tronque).entrees).toEqual({ A: ['moto'], B: ['moto'] })
+  })
+
+  it('une entrée rejetée (thème hors catalogue) ne fait noter aucune carte omise', () => {
+    const exporte = marquerExportes(cacheIAVide(), exporterEnFichiers(cartes, 4), 'm')
+    const lu = lireImportThemes('{"A":["moto"],"B":["moto"],"C":["theme-inexistant"]}', tous)
+    if (lu.type !== 'ok') throw new Error('import invalide')
+    expect(lu.tronque).toBe(true)
+    const apres = appliquerImport(exporte, lu.resultats, lu.tronque)
+    expect(apres.entrees).toEqual({ A: ['moto'], B: ['moto'] })
+  })
+
+  it('une réponse qui couvre moins de la moitié du fichier ne note rien', () => {
+    const exporte = marquerExportes(cacheIAVide(), exporterEnFichiers(cartes, 4), 'm')
+    const lu = lireImportThemes('{"A":["moto"]}', tous)
+    if (lu.type !== 'ok') throw new Error('import invalide')
     expect(appliquerImport(exporte, lu.resultats, lu.tronque).entrees).toEqual({ A: ['moto'] })
   })
 
   it('le cache valide garde les exports en attente', () => {
-    const c = marquerExportes(cacheIAVide(), exporterEnFichiers(cartes, 3), 'm')
-    expect(validerCacheIA(JSON.parse(JSON.stringify(c)))?.exportes).toEqual({ A: 'm-1', B: 'm-1', C: 'm-1' })
+    const c = marquerExportes(cacheIAVide(), exporterEnFichiers(cartes, 4), 'm')
+    expect(validerCacheIA(JSON.parse(JSON.stringify(c)))?.exportes).toEqual({ A: 'm-1', B: 'm-1', C: 'm-1', D: 'm-1' })
     expect(validerCacheIA({ version: 1, modele: 'x', entrees: {}, exportes: { A: 3 } })?.exportes).toBeUndefined()
   })
 })

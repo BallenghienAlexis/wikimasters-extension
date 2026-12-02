@@ -79,7 +79,7 @@ const SelectionVenteDefausse: React.FC<Props> = ({ cartes, choix, plafond, sansP
             <legend className="sr-only">Action pour {c.titre}</legend>
             {(['aucun', 'vendre', 'defausser'] as const).map((k) => {
               const actif = x.choix === k;
-              const desactive = (k === 'defausser' && !defausseOk) ;
+              const desactive = k === 'defausser' && !defausseOk;
               return (
                 <label
                   key={k}

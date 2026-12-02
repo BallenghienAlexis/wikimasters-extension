@@ -226,17 +226,22 @@ export function marquerExportes(cache: CacheIA, fichiers: readonly FichierExport
 /**
  * Applique la réponse importée : les thèmes reçus entrent au cache ; pour chaque fichier d’export dont l’IA a répondu, les titres
  * qu’elle a omis (sujet inconnu ou sans domaine dominant, consigne du prompt) sont notés « passé par l’IA, sans thème » (liste vide).
- * Rien n’est noté si la réponse est coupée ou illisible (`tronque`) : une réponse incomplète ne prouve rien.
+ * Rien n’est noté si la réponse est coupée, illisible ou contient une entrée rejetée (`tronque`) : une réponse incomplète ne prouve rien ; ni si elle couvre moins de la moitié du fichier.
  */
 export function appliquerImport(cache: CacheIA, resultats: ReadonlyMap<string, readonly string[]>, tronque: boolean): CacheIA {
   const avec = ajouterAuCache(cache, resultats);
   const exportes = cache.exportes;
   if (exportes === undefined || tronque) return avec;
-  const repondus = new Set<string>();
+  const compte = new Map<string, number>();
   for (const titre of resultats.keys()) {
     const lot = Object.hasOwn(exportes, titre) ? exportes[titre] : undefined;
-    if (lot !== undefined) repondus.add(lot);
+    if (lot !== undefined) compte.set(lot, (compte.get(lot) ?? 0) + 1);
   }
+  const taille = new Map<string, number>();
+  for (const lot of Object.values(exportes)) taille.set(lot, (taille.get(lot) ?? 0) + 1);
+  // Un fichier n’est tenu pour répondu que si la réponse en couvre au moins la moitié (sinon : réponse partielle, rien n’est noté).
+  const repondus = new Set<string>();
+  for (const [lot, n] of compte) if (n * 2 >= (taille.get(lot) ?? Infinity)) repondus.add(lot);
   if (repondus.size === 0) return avec;
   const entrees = Object.assign(Object.create(null) as Record<string, string[]>, avec.entrees);
   const reste = Object.create(null) as Record<string, string>;
@@ -322,7 +327,7 @@ export function lireImportThemes(texte: string, titresConnus: ReadonlySet<string
     if (valide) resultats.set(titre, uniques as string[]);
     else ignores++;
   }
-  return resultats.size === 0 ? { type: 'invalide', raison: 'Aucune entrée valide (titres inconnus, thèmes hors liste ou plus de 4 thèmes).' } : { type: 'ok', resultats, ignores, tronque: lu.illisibles > 0 };
+  return resultats.size === 0 ? { type: 'invalide', raison: 'Aucune entrée valide (titres inconnus, thèmes hors liste ou plus de 4 thèmes).' } : { type: 'ok', resultats, ignores, tronque: ignores > 0 };
 }
 
 /**
