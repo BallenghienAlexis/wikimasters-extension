@@ -227,6 +227,7 @@ export function destinationDe(v: Verdict): IdDestination {
       return 'vendre'
     case 'defausse-plafond':
     case 'defausse-sans-prix':
+    case 'defausse-sans-theme':
       return 'defausser'
     default:
       return 'a-traiter'

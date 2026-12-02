@@ -31,11 +31,11 @@ import {
   noterEvenementVente,
 } from '../lib/stockage';
 import { adopterEtiquettesImportees, realignerRegistreSurSite } from './adoptionEtiquettes';
-import { definirCategoriesWikipedia, definirSignauxWikipedia, definirThemesAppris, definirThemesIA, definirThemesWikipedia } from '../lib/themes';
+import { definirCategoriesWikipedia, definirSignauxWikipedia, definirThemesAppris, definirThemesIA, definirThemesWikipedia, definirTitresLusWikipedia } from '../lib/themes';
 import { etatApprisVide, proposerThemes, type EtatAppris } from '../lib/themesAppris';
-import { cacheIAVide, themesIAParTitre, type CacheIA } from '../lib/classificationIA';
+import { cacheIAVide, themesIAParTitre, titresPassesIA, type CacheIA } from '../lib/classificationIA';
 import { preferencesParDefaut, type Preferences } from '../lib/tri';
-import { cacheVide, categoriesParTitre, signauxParTitre, themesParTitre, type CacheWikipedia } from '../lib/wikipedia';
+import { cacheVide, categoriesParTitre, signauxParTitre, themesParTitre, titresLusParWikipedia, type CacheWikipedia } from '../lib/wikipedia';
 
 const PERIODE_CACHE_MS = 1500;
 
@@ -152,6 +152,7 @@ export function useDonneesPage() {
   const appliquerCacheWiki = useCallback((cache: CacheWikipedia): void => {
     definirThemesWikipedia(themesParTitre(cache));
     definirSignauxWikipedia(signauxParTitre(cache));
+    definirTitresLusWikipedia(titresLusParWikipedia(cache));
     definirCategoriesWikipedia(categoriesParTitre(cache));
     // Rendus groupés : la lecture de fond envoie un cache par titre ; l’état (donc le tableau) suit au plus tous les 1,5 s.
     dernierCache.current = cache;
@@ -170,7 +171,7 @@ export function useDonneesPage() {
 
   // Même principe pour les thèmes attribués par l’API Claude : posés avant l’état.
   const appliquerCacheIA = useCallback((cache: CacheIA): void => {
-    definirThemesIA(themesIAParTitre(cache));
+    definirThemesIA(themesIAParTitre(cache), titresPassesIA(cache));
     setCacheIA(cache);
     // Les rendus qui dépendent de `cacheWiki` pour relire les thèmes (collection, synchro) doivent aussi se refaire.
     setCacheWiki((c) => ({ ...c }));
@@ -204,6 +205,7 @@ export function useDonneesPage() {
     void chargerCacheWikipedia().then((c) => {
       definirThemesWikipedia(themesParTitre(c));
       definirSignauxWikipedia(signauxParTitre(c));
+      definirTitresLusWikipedia(titresLusParWikipedia(c));
       definirCategoriesWikipedia(categoriesParTitre(c));
       setCacheWiki(c);
     });

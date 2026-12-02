@@ -8,7 +8,7 @@ import { CONFIG_AFFLUENCE } from '../config/affluence'
 import { detailDureeEnchere, libelleDuree, type DureeEnchere, type EvenementVente } from './affluence'
 import { estFavoriVerrouille, normaliser, type Carte } from './collection'
 import { estACLasser, type SelectionLot } from './lot'
-import { LIBELLES_THEMES, themesDeCarte, themesPrincipaux } from './themes'
+import { epuiseeDeThemes, LIBELLES_THEMES, themesDeCarte, themesPrincipaux } from './themes'
 import { amisConcernes, plafondDefausse, type Preferences } from './tri'
 
 /** Choix possibles pour une carte. */
@@ -16,6 +16,13 @@ export type ChoixCarte = 'aucun' | 'vendre' | 'defausser'
 
 /** Une carte est proposable si elle est reliée au site, n’est ni un favori (verrouillé) ni « à classer ». */
 export const estProposable = (c: Carte): boolean => !estFavoriVerrouille(c) && !estACLasser(c) && c.idsSite !== null && c.idsSite.length > 0 && c.quantite > 0
+
+/**
+ * Proposable à la défausse : comme `estProposable`, mais une carte « épuisée » (toutes les étapes de thèmes faites, export IA compris,
+ * toujours aucun thème fiable) l’est aussi (Alexis, 2026-12-02). Jamais pour la vente : sans thème fiable, pas de mise en vente.
+ */
+export const estProposablePourDefausse = (c: Carte): boolean =>
+  estProposable(c) || (!estFavoriVerrouille(c) && c.idsSite !== null && c.idsSite.length > 0 && c.quantite > 0 && epuiseeDeThemes(c))
 
 /** Raison pour laquelle une carte n’est pas proposable (null si elle l’est) : affichée au lieu de la masquer en silence. */
 export const raisonNonProposable = (c: Carte): string | null => {
@@ -51,7 +58,7 @@ export function resumerSansPrix(cartes: readonly Carte[], preferences: Preferenc
   let nombre = 0
   for (const c of cartes) {
     // Conditions peu coûteuses d’abord : `estProposable` lit les thèmes de la carte.
-    if (c.valeurMarchande !== null || !sansPrix.has(c.id) || !estProposable(c)) continue
+    if (c.valeurMarchande !== null || !sansPrix.has(c.id) || !estProposablePourDefausse(c)) continue
     const themes = themesDeCarte(c)
     if (preferences.mesThemes.some((t) => themes.includes(t))) continue
     if (amisConcernes(themes, preferences.amis).length > 0 || c.ami !== null) continue
@@ -95,9 +102,10 @@ export function versSelection(cartes: readonly Carte[], choix: Choix): Selection
   const defausser: Record<string, number> = {}
   for (const c of cartes) {
     const x = choix.get(c.id)
-    if (!x || !estProposable(c)) continue
-    if (x.choix === 'vendre') vendre.push(c.id)
-    else if (x.choix === 'defausser') defausser[c.id] = Math.max(1, Math.min(x.exemplaires, c.quantite, c.idsSite?.length ?? 0))
+    if (!x || !estProposablePourDefausse(c)) continue
+    if (x.choix === 'vendre') {
+      if (estProposable(c)) vendre.push(c.id)
+    } else if (x.choix === 'defausser') defausser[c.id] = Math.max(1, Math.min(x.exemplaires, c.quantite, c.idsSite?.length ?? 0))
   }
   return { vendre, defausser }
 }
@@ -112,6 +120,7 @@ export type CodeVerdict =
   | 'valeur-inconnue'
   | 'defausse-plafond'
   | 'defausse-sans-prix'
+  | 'defausse-sans-theme'
   | 'enchere'
 
 /** Verdict des règles pour une carte : ce que la pré-coche proposerait, avec le motif exact (Alexis, 2026-11-24 : « pourquoi gardée ? »). */
@@ -151,6 +160,20 @@ export function verdictCarte(c: Carte, preferences: Preferences, sansPrix: Reado
     libelle: `${action === 'garder' ? 'Gardée' : action === 'defausser' ? 'Défausse proposée' : 'Enchère proposée'} : ${motif}`,
   })
   const raison = raisonNonProposable(c)
+  // Carte épuisée (Alexis, 2026-12-02) : toutes les étapes de thèmes, export IA compris, sans résultat. Elle n’est plus « à classer » :
+  // elle suit la règle de valeur (défausse sous le plafond ou sans prix trouvé, sinon gardée), jamais une enchère.
+  if (raison !== null && estProposablePourDefausse(c)) {
+    const sansTheme = 'sans thème fiable après toutes les étapes (règles, Wikipédia, Wikidata, export IA)'
+    if (c.ami !== null) return v('garder', 'ami', `carte réservée à ${c.ami}`, `Ami : ${c.ami}`, 1, [c.ami])
+    if (c.valeurMarchande === null) {
+      if (sansPrix.has(c.id)) return v('defausser', 'defausse-sans-theme', `${sansTheme}, aucun prix trouvé`, 'Sans thème, sans prix', exemplairesADefausser(c))
+      return v('garder', 'valeur-inconnue', `${sansTheme}, mais valeur marchande inconnue (prix pas encore relevé de façon sûre)`, 'Sans thème, valeur inconnue')
+    }
+    if (c.valeurMarchande <= plafondDefausse(preferences)) {
+      return v('defausser', 'defausse-sans-theme', `${sansTheme}, valeur ${c.valeurMarchande} au plafond de défausse (${plafondDefausse(preferences)}) ou en dessous`, 'Sans thème fiable', exemplairesADefausser(c))
+    }
+    return v('garder', 'a-classer', `${sansTheme}, mais valeur ${c.valeurMarchande} au-dessus du plafond de défausse (${plafondDefausse(preferences)})`, 'Sans thème, valeur élevée')
+  }
   if (raison !== null) {
     const code: CodeVerdict = estFavoriVerrouille(c) ? 'favori' : c.idsSite === null || c.idsSite.length === 0 || c.quantite <= 0 ? 'non-reliee' : 'a-classer'
     return v('garder', code, raison, code === 'favori' ? 'Favori' : code === 'non-reliee' ? 'Non reliée au site' : 'Sans thème fiable')

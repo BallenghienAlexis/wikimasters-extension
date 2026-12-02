@@ -1,6 +1,6 @@
 import React, { useMemo, useRef, useState } from 'react';
 import type { Carte } from '../lib/collection';
-import { ajouterAuCache, cartesAClasser, estimerCout, CARTES_PAR_FICHIER_EXPORT, exporterEnFichiers, lireImportThemes, MODELE_IA, type CacheIA } from '../lib/classificationIA';
+import { appliquerImport, cartesAClasser, estimerCout, CARTES_PAR_FICHIER_EXPORT, exporterEnFichiers, lireImportThemes, marquerExportes, MODELE_IA, type CacheIA } from '../lib/classificationIA';
 import { sansThemeLocal } from '../lib/themes';
 import { enregistrerCacheIA } from '../lib/stockage';
 import { classerCartes } from './classerIA';
@@ -41,6 +41,9 @@ const ClassementIA: React.FC<Props> = ({ cartes, cache, onCache }) => {
 
   const exporter = (): void => {
     const fichiers = exporterEnFichiers(aClasser);
+    // Les titres exportés sont notés : à l’import, ceux que l’IA omet sont notés « passés par l’IA, sans thème » (dernière étape avant la défausse).
+    const avecExport = marquerExportes(cache, fichiers, String(Date.now()));
+    void enregistrerCacheIA(avecExport).then(() => onCache(avecExport)).catch(() => setEtat('Export fait, mais le stockage est indisponible : les cartes omises par l’IA ne seront pas notées.'));
     for (const f of fichiers) {
       const url = URL.createObjectURL(new Blob([f.contenu], { type: 'application/json' }));
       const lien = document.createElement('a');
@@ -60,7 +63,8 @@ const ClassementIA: React.FC<Props> = ({ cartes, cache, onCache }) => {
       setEtat(lecture.raison);
       return false;
     }
-    const nouveau = ajouterAuCache(cache, lecture.resultats);
+    const nouveau = appliquerImport(cache, lecture.resultats, lecture.tronque);
+    const omises = Object.keys(nouveau.entrees).filter((t) => !Object.hasOwn(cache.entrees, t) && !lecture.resultats.has(t)).length;
     try {
       await enregistrerCacheIA(nouveau);
     } catch {
@@ -68,7 +72,7 @@ const ClassementIA: React.FC<Props> = ({ cartes, cache, onCache }) => {
       return false;
     }
     onCache(nouveau);
-    setEtat(`${format(lecture.resultats.size)} carte${lecture.resultats.size > 1 ? 's' : ''} importée${lecture.resultats.size > 1 ? 's' : ''}${lecture.ignores > 0 ? `, ${format(lecture.ignores)} entrée${lecture.ignores > 1 ? 's' : ''} ignorée${lecture.ignores > 1 ? 's' : ''}` : ''}.`);
+    setEtat(`${format(lecture.resultats.size)} carte${lecture.resultats.size > 1 ? 's' : ''} importée${lecture.resultats.size > 1 ? 's' : ''}${lecture.ignores > 0 ? `, ${format(lecture.ignores)} entrée${lecture.ignores > 1 ? 's' : ''} ignorée${lecture.ignores > 1 ? 's' : ''}` : ''}.${omises > 0 ? ` ${format(omises)} carte${omises > 1 ? 's' : ''} omise${omises > 1 ? 's' : ''} par l’IA ${omises > 1 ? 'sont notées' : 'est notée'} « sans thème » : si Wikipédia et Wikidata n’ont rien non plus, elle${omises > 1 ? 's seront proposées' : ' sera proposée'} à la défausse dans l’onglet Lots (aperçu puis « Lancer »).` : ''}${lecture.tronque ? ' Réponse coupée ou illisible : aucune carte omise n’a été notée.' : ''}`);
     return true;
   };
 

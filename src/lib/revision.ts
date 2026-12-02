@@ -13,6 +13,7 @@ import {
   type Collection,
 } from './collection'
 import { estAGarder, estACLasser, exemplairesAttendus, type Config } from './lot'
+import { epuiseeDeThemes } from './themes'
 import { plafondDefausse } from './tri'
 import { enregistrerEtiquette, poserCouple, purgerCarte, purgerExemplaire, retirerCouple, supprimerEtiquetteDuRegistre } from './registre'
 
@@ -52,7 +53,7 @@ export function reverifierAction(
       return carte.prixCible == null || carte.prixCible === action.prix ? 'ok' : 'passee'
     }
     case 'defausse': {
-      if (estFavoriVerrouille(carte) || estACLasser(carte) || carte.quantite < 1 || !carte.idsSite?.includes(action.idExemplaire)) return 'passee'
+      if (estFavoriVerrouille(carte) || (estACLasser(carte) && !epuiseeDeThemes(carte)) || carte.quantite < 1 || !carte.idsSite?.includes(action.idExemplaire)) return 'passee'
       if (carte.valeurMarchande === null) return (config.sansPrix ?? []).includes(carte.id) ? 'ok' : 'passee'
       return typeof carte.valeurMarchande === 'number' && carte.valeurMarchande <= plafondDefausse({ plafondDefausse: config.plafondDefausse }) ? 'ok' : 'passee'
     }

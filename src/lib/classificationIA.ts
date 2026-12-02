@@ -42,6 +42,12 @@ export interface CacheIA {
   modele: string;
   /** titre → thèmes ; une liste vide veut dire « l’IA n’a pas reconnu le sujet » (jamais redemandé tout seul). */
   entrees: Record<string, string[]>;
+  /**
+   * Titres exportés pour un classement hors de l’extension (titre → identifiant du fichier d’export), en attente de la réponse de l’IA.
+   * À l’import, un titre d’un fichier dont l’IA a répondu (au moins une entrée valide, réponse lisible en entier) et qu’elle a omis est
+   * noté « passé par l’IA, sans thème » (`entrees[titre] = []`) : c’est la dernière étape avant la défausse (Alexis, 2026-12-02).
+   */
+  exportes?: Record<string, string>;
 }
 
 export const cacheIAVide = (): CacheIA => ({ version: 1, modele: MODELE_IA, entrees: Object.create(null) as Record<string, string[]> });
@@ -58,8 +64,22 @@ export function validerCacheIA(brut: unknown): CacheIA | null {
     if (!Array.isArray(ids) || ids.length > MAX_THEMES_PAR_CARTE || !ids.every((id) => typeof id === 'string' && ENSEMBLE_IDS.has(id))) continue;
     propres[titre] = [...new Set(ids as string[])];
   }
-  return { version: 1, modele: o['modele'], entrees: propres };
+  const exportes = Object.create(null) as Record<string, string>;
+  const brutExportes = o['exportes'];
+  if (typeof brutExportes === 'object' && brutExportes !== null && !Array.isArray(brutExportes)) {
+    for (const [titre, lot] of Object.entries(brutExportes)) if (typeof lot === 'string' && lot.length <= 64 && Object.keys(exportes).length < MAX_EXPORTES) exportes[titre] = lot;
+  }
+  return { version: 1, modele: o['modele'], entrees: propres, ...(Object.keys(exportes).length > 0 ? { exportes } : {}) };
 }
+
+/** Plafond des titres en attente de réponse (un export complet de la collection tient largement). */
+const MAX_EXPORTES = 20_000;
+
+/**
+ * Titres passés par l’IA (API ou export manuel), thèmes trouvés ou non : dernière étape du classement automatique.
+ * Une liste vide veut dire « sujet non reconnu » ou « omis de la réponse de l’export ».
+ */
+export const titresPassesIA = (cache: CacheIA): ReadonlySet<string> => new Set(Object.keys(cache.entrees));
 
 /** Titre → thèmes, pour la surcouche de `themes.ts` (les listes vides sont ignorées). */
 export function themesIAParTitre(cache: CacheIA): ReadonlyMap<string, readonly string[]> {
@@ -170,6 +190,8 @@ export const CARTES_PAR_FICHIER_EXPORT = 150;
 export interface FichierExport {
   nom: string;
   contenu: string;
+  /** Titres contenus dans le fichier (pour noter ceux que l’IA omet à l’import). */
+  titres: string[];
 }
 
 const contenuExport = (cartes: readonly CarteAClasser[], debut: number): string =>
@@ -183,9 +205,48 @@ export function exporterCartesAClasser(cartes: readonly CarteAClasser[]): string
 
 /** Un fichier par tranche de 150 cartes (`cartes-sans-theme-1-sur-4.json`…) : chaque fichier donne une réponse d’IA complète et unique. */
 export function exporterEnFichiers(cartes: readonly CarteAClasser[], taille = CARTES_PAR_FICHIER_EXPORT): FichierExport[] {
-  if (cartes.length <= taille) return [{ nom: 'cartes-sans-theme.json', contenu: contenuExport(cartes, 0) }];
+  if (cartes.length <= taille) return [{ nom: 'cartes-sans-theme.json', contenu: contenuExport(cartes, 0), titres: cartes.map((c) => c.titre) }];
   const total = Math.ceil(cartes.length / taille);
-  return Array.from({ length: total }, (_, n) => ({ nom: `cartes-sans-theme-${n + 1}-sur-${total}.json`, contenu: contenuExport(cartes.slice(n * taille, (n + 1) * taille), n * taille) }));
+  return Array.from({ length: total }, (_, n) => ({
+    nom: `cartes-sans-theme-${n + 1}-sur-${total}.json`,
+    contenu: contenuExport(cartes.slice(n * taille, (n + 1) * taille), n * taille),
+    titres: cartes.slice(n * taille, (n + 1) * taille).map((c) => c.titre),
+  }));
+}
+
+/** Note les titres de chaque fichier exporté (identifiant de fichier = `<marque>-<rang>`), en remplaçant un export précédent des mêmes titres. */
+export function marquerExportes(cache: CacheIA, fichiers: readonly FichierExport[], marque: string): CacheIA {
+  const exportes = Object.assign(Object.create(null) as Record<string, string>, cache.exportes);
+  fichiers.forEach((f, n) => {
+    for (const titre of f.titres) if (Object.hasOwn(exportes, titre) || Object.keys(exportes).length < MAX_EXPORTES) exportes[titre] = `${marque}-${n + 1}`;
+  });
+  return { ...cache, exportes };
+}
+
+/**
+ * Applique la réponse importée : les thèmes reçus entrent au cache ; pour chaque fichier d’export dont l’IA a répondu, les titres
+ * qu’elle a omis (sujet inconnu ou sans domaine dominant, consigne du prompt) sont notés « passé par l’IA, sans thème » (liste vide).
+ * Rien n’est noté si la réponse est coupée ou illisible (`tronque`) : une réponse incomplète ne prouve rien.
+ */
+export function appliquerImport(cache: CacheIA, resultats: ReadonlyMap<string, readonly string[]>, tronque: boolean): CacheIA {
+  const avec = ajouterAuCache(cache, resultats);
+  const exportes = cache.exportes;
+  if (exportes === undefined || tronque) return avec;
+  const repondus = new Set<string>();
+  for (const titre of resultats.keys()) {
+    const lot = Object.hasOwn(exportes, titre) ? exportes[titre] : undefined;
+    if (lot !== undefined) repondus.add(lot);
+  }
+  if (repondus.size === 0) return avec;
+  const entrees = Object.assign(Object.create(null) as Record<string, string[]>, avec.entrees);
+  const reste = Object.create(null) as Record<string, string>;
+  for (const [titre, lot] of Object.entries(exportes)) {
+    if (!repondus.has(lot)) reste[titre] = lot;
+    else if (!Object.hasOwn(entrees, titre)) entrees[titre] = [];
+  }
+  const { exportes: _anciens, ...sans } = avec;
+  void _anciens;
+  return { ...sans, entrees, ...(Object.keys(reste).length > 0 ? { exportes: reste } : {}) };
 }
 
 /** Objets JSON de premier niveau d’un texte (accolades équilibrées, chaînes respectées) : tolère texte autour et blocs de code. */
@@ -221,7 +282,7 @@ function objetsJson(texte: string): { objets: unknown[]; illisibles: number } {
   return { objets, illisibles };
 }
 
-export type LectureImport = { type: 'ok'; resultats: Map<string, string[]>; ignores: number } | { type: 'invalide'; raison: string };
+export type LectureImport = { type: 'ok'; resultats: Map<string, string[]>; ignores: number; tronque: boolean } | { type: 'invalide'; raison: string };
 
 /** Clé de comparaison d’un titre : une IA remplace souvent l’apostrophe droite par ’, change les espaces ou la casse. */
 const cleTitre = (t: string): string => t.normalize('NFC').replace(/[’‘ʼ`´]/g, '\'').replace(/[\u00a0\s]+/g, ' ').trim().toLowerCase();
@@ -261,7 +322,7 @@ export function lireImportThemes(texte: string, titresConnus: ReadonlySet<string
     if (valide) resultats.set(titre, uniques as string[]);
     else ignores++;
   }
-  return resultats.size === 0 ? { type: 'invalide', raison: 'Aucune entrée valide (titres inconnus, thèmes hors liste ou plus de 4 thèmes).' } : { type: 'ok', resultats, ignores };
+  return resultats.size === 0 ? { type: 'invalide', raison: 'Aucune entrée valide (titres inconnus, thèmes hors liste ou plus de 4 thèmes).' } : { type: 'ok', resultats, ignores, tronque: lu.illisibles > 0 };
 }
 
 /**

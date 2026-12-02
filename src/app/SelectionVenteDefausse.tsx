@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { detailDureeEnchere, observations, type EvenementVente } from '../lib/affluence';
 import { normaliser, type Carte } from '../lib/collection';
-import { conseilLancement, estProposable, type Choix, type ChoixCarte, type Verdict } from '../lib/selectionLot';
+import { conseilLancement, estProposable, estProposablePourDefausse, type Choix, type ChoixCarte, type Verdict } from '../lib/selectionLot';
 import { NB, CLASSE_BOUTON } from './apercuLot';
 import SectionRepliable from './SectionRepliable';
 import HeuresFortes from './HeuresFortes';
@@ -40,7 +40,7 @@ const SelectionVenteDefausse: React.FC<Props> = ({ cartes, choix, plafond, sansP
   // Calculé une seule fois : même instant et mêmes évènements pour toutes les lignes.
   const detailConseil = useMemo(() => detailDureeEnchere(maintenant, ventes), [maintenant, ventes]);
 
-  const proposables = useMemo(() => cartes.filter(estProposable), [cartes]);
+  const proposables = useMemo(() => cartes.filter(estProposablePourDefausse), [cartes]);
   const nbDefausser = useMemo(() => proposables.filter((c) => choix.get(c.id)?.choix === 'defausser').length, [proposables, choix]);
   const nbVendre = useMemo(() => proposables.filter((c) => choix.get(c.id)?.choix === 'vendre').length, [proposables, choix]);
   const nbExemplairesDefausses = useMemo(() => proposables.reduce((n, c) => (choix.get(c.id)?.choix === 'defausser' ? n + (choix.get(c.id)?.exemplaires ?? 1) : n), 0), [proposables, choix]);
@@ -60,7 +60,8 @@ const SelectionVenteDefausse: React.FC<Props> = ({ cartes, choix, plafond, sansP
 
   const ligne = (c: Carte): React.ReactNode => {
     const v = verdicts?.get(c.id);
-    const proposable = estProposable(c);
+    const proposable = estProposablePourDefausse(c);
+    const vendable = estProposable(c);
     const sansPrixTrouve = c.valeurMarchande === null && sansPrix?.has(c.id) === true;
     const defausseOk = proposable && (sansPrixTrouve || (c.valeurMarchande !== null && c.valeurMarchande <= plafond));
     const x = choix.get(c.id) ?? { choix: 'aucun' as ChoixCarte, exemplaires: 1 };
@@ -79,11 +80,11 @@ const SelectionVenteDefausse: React.FC<Props> = ({ cartes, choix, plafond, sansP
             <legend className="sr-only">Action pour {c.titre}</legend>
             {(['aucun', 'vendre', 'defausser'] as const).map((k) => {
               const actif = x.choix === k;
-              const desactive = k === 'defausser' && !defausseOk;
+              const desactive = (k === 'defausser' && !defausseOk) || (k === 'vendre' && !vendable);
               return (
                 <label
                   key={k}
-                  title={desactive ? c.valeurMarchande === null ? 'Défausse impossible : le prix n’est pas relevé ou une vente passée dépasse le plafond (lancez « Forcer la synchro »)' : `Défausse impossible : valeur au-dessus de ${plafond}` : undefined}
+                  title={desactive ? k === 'vendre' ? 'Mise en vente impossible : sans thème fiable' : c.valeurMarchande === null ? 'Défausse impossible : le prix n’est pas relevé ou une vente passée dépasse le plafond (lancez « Forcer la synchro »)' : `Défausse impossible : valeur au-dessus de ${plafond}` : undefined}
                   className={`inline-flex min-h-11 cursor-pointer items-center rounded border px-3 text-sm ${actif ? 'border-paper font-semibold' : 'border-line'} ${desactive ? 'opacity-40' : ''}`}
                 >
                   <input type="radio" className="sr-only" name={`choix-${c.id}`} checked={actif} disabled={desactive} onChange={() => onChoisir(c.id, k, x.exemplaires)} />
