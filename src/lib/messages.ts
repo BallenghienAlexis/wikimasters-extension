@@ -8,6 +8,7 @@
  *
  * Logique pure : pas de `chrome.runtime` ici.
  */
+import { MAX_RESUME } from './contrat/lecture'
 import { estDureeSite } from './affluence'
 import { CAUSE_CARTE_INDISPONIBLE, CAUSE_VERIFICATION_HUMAINE, ID_CARTE_ETIQUETTES, TYPES_ACTION, type Action, type ResultatAction, type TypeAction } from './actions'
 
@@ -252,7 +253,7 @@ export function validerResultat(brut: unknown): ResultatAction | null {
       etiquettes.push({ id, nom, nbCartes })
     }
   }
-  if (avecResume && (typeof resultat.resume !== 'string' || resultat.resume.length > 6000)) return null
+  if (avecResume && (typeof resultat.resume !== 'string' || resultat.resume.length > MAX_RESUME)) return null
   if (avecPrix && (typeof resultat.prix !== 'number' || !Number.isSafeInteger(resultat.prix) || resultat.prix < 1 || resultat.prix > PRIX_MAX)) return null
   const base = { classe: classe as ResultatAction['classe'], codeHttp: codeHttp as number | null, cause, ...(diagnostic !== undefined ? { diagnostic } : {}), ...(ventes !== undefined ? { ventes } : {}), ...(avecPrix ? { prix: resultat.prix as number } : {}), ...(etiquettes !== undefined ? { etiquettes } : {}), ...(avecResume ? { resume: resultat.resume as string } : {}) }
   if (!avecId) return base

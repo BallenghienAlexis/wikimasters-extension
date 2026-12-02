@@ -49,7 +49,8 @@ export async function lireResumes(cartes: readonly CarteAResumer[], deps: Depend
   deps.progression?.(restantes);
 
   const vider = async (): Promise<void> => {
-    if (Object.keys(paquet).length > 0) await deps.appliquer(paquet).catch(() => undefined);
+    // Écriture refusée : les cartes du paquet ne sont pas marquées, elles seront relues à la passe suivante.
+    if (Object.keys(paquet).length > 0 && (await deps.appliquer(paquet).then(() => false).catch(() => true))) for (const id of Object.keys(paquet)) delete marques[id];
     paquet = {};
     await deps.enregistrerMarques(marques).catch(() => undefined);
   };

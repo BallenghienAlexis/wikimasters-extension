@@ -104,6 +104,17 @@ describe('résumés : exécutant', () => {
     expect((await lireResumes([...liste, ...liste], t3.d)).issue).toBe('interrompue')
     expect(t3.transport).toHaveBeenCalledTimes(MAX_ECHECS_RESUMES)
   })
+  it('écriture refusée : les cartes du paquet ne sont pas marquées', async () => {
+    const t = deps([ok('Alpha est un film.')])
+    await lireResumes(liste.slice(0, 1), { ...t.d, appliquer: async () => { throw new Error('écriture') } })
+    expect(t.marques()).toEqual({})
+  })
+  it('arrêt demandé ou lecture interdite (synchro coupée) : aucune requête', async () => {
+    const t = deps([ok('x')])
+    expect((await lireResumes(liste, { ...t.d, peutLire: async () => false })).issue).toBe('interrompue')
+    expect((await lireResumes(liste, { ...t.d, arretDemande: () => true })).issue).toBe('interrompue')
+    expect(t.transport).not.toHaveBeenCalled()
+  })
   it('cède la place dès qu’une synchro ou un lot démarre', async () => {
     const t = deps([ok('Alpha est un film.')])
     let appels = 0

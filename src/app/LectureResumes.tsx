@@ -9,6 +9,7 @@ import {
   chargerBailSynchro,
   chargerCollection,
   chargerEtatSynchro,
+  chargerSyncAuto,
   chargerMarquesResumes,
   chargerVerrouRequete,
   demarragePermet,
@@ -60,6 +61,8 @@ const LectureResumes: React.FC<Props> = ({ cartes, prete }) => {
 
     const peutLire = async (): Promise<boolean> => {
       if (reprendreApres === null || Date.now() < reprendreApres) return false;
+      // Interrupteur de la synchronisation automatique : coupé, aucune requête (comme toute lecture de fond vers le site).
+      if (!(await chargerSyncAuto().catch(() => false))) return false;
       const ctx = contexteExecution();
       if (ctx.execution.raisonsDesactivation().length > 0) return false;
       if (!(await demarragePermet('pret').catch(() => false))) return false;
@@ -81,9 +84,13 @@ const LectureResumes: React.FC<Props> = ({ cartes, prete }) => {
           transport: (ordre) => contexteExecution().execution.transport(ordre),
           avecVerrou: verrou,
           now: () => Date.now(),
+          arretDemande: () => !vivant,
           peutLire: () => (vivant ? peutLire() : Promise.resolve(false)),
           chargerMarques: chargerMarquesResumes,
           enregistrerMarques: enregistrerMarquesResumes,
+          // Limite connue : lecture puis écriture de `collection` sans coordination avec la fusion entre PC (15 s) ; une écriture
+          // refusée n'est pas marquée (relue plus tard) ; une écriture écrasée par la fusion en cours reste possible, rare, et se constate
+          // à la description vide de la carte.
           appliquer: async (resumes) => {
             const courante = await chargerCollection();
             const suivante = appliquerResumes(courante, resumes);
