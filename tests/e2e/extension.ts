@@ -13,7 +13,7 @@ export const carteComplete = (c: Record<string, unknown>): object => ({
   quantite: 1,
   url: null,
   favori: false,
-  idsSite: null,
+  idsSite: ['bbbbbbbb-bbbb-4bbb-8bbb-000000000fff'],
   etiquettesSite: [],
   prixCible: null,
   note: '',

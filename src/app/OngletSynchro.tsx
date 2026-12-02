@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { prixDesCartesPossedees } from '../lib/collection';
 import type { EntreeJournal, EtatExecutionV2 } from '../lib/actions';
 import type { EtatOrdonnanceur } from '../lib/ordonnanceur';
 import { dureeRestante, listesTaches, secondesSynchro } from '../lib/progression';
@@ -98,7 +99,7 @@ const OngletSynchro: React.FC<Props> = ({ donnees }) => {
     () => listesTaches({ statut: synchroActive ? statut : null, execution, journal }),
     [statut, synchroActive, execution, journal],
   );
-  const releves = useMemo(() => Object.values(etat?.prix ?? {}).map((r) => r.releveLe), [etat]);
+  const releves = useMemo(() => Object.values(prixDesCartesPossedees(collection.cartes, etat?.prix ?? {})).map((r) => r.releveLe), [etat, collection.cartes]);
   return (
     <>
       <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2">

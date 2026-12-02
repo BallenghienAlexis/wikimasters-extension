@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { collectionVide, type Collection } from '../lib/collection';
+import { collectionVide, prixDesCartesPossedees, type Collection } from '../lib/collection';
 import { chargerCollection, chargerIgnorees, chargerPreferences, chargerRelanceVentes, chargerSuiviVentes, ecouterCollection, ecouterIgnorees, ecouterRelanceVentes, ecouterSuiviVentes } from '../lib/stockage';
 import { priorites as prioritesDe, statistiquesCollection, statistiquesVentes } from '../lib/statistiques';
 import { suiviVide, type SuiviVentes } from '../lib/ventes';
@@ -83,9 +83,11 @@ const OngletTableauDeBord: React.FC<Props> = ({ cacheWiki }) => {
     return calculerTableauDeBord(collection, contexte, synchro.maintenant);
   }, [collection, preferences.amis, synchro]);
 
+  // Seuls les prix des cartes actuellement possédées comptent (Alexis, 2026-12-02) : les autres restent en stockage.
+  const prixPossedes = useMemo(() => prixDesCartesPossedees(collection.cartes, synchro.etat?.prix ?? {}), [collection.cartes, synchro.etat?.prix]);
   const perimes = useMemo(
-    () => Object.values(synchro.etat?.prix ?? {}).filter((r) => synchro.maintenant - r.releveLe > peremptionPrixMs(r)).length,
-    [synchro],
+    () => Object.values(prixPossedes).filter((r) => synchro.maintenant - r.releveLe > peremptionPrixMs(r)).length,
+    [prixPossedes, synchro.maintenant],
   );
 
   const lignesSante = useMemo(
@@ -95,12 +97,12 @@ const OngletTableauDeBord: React.FC<Props> = ({ cacheWiki }) => {
         ageLibelle: tableau.sante.ageLibelle,
         derniereTerminee: synchro.derniere,
         etiquettesLues: synchro.statut?.etiquettes ?? 0,
-        releves: Object.values(synchro.etat?.prix ?? {}).map((r) => r.releveLe),
+        releves: Object.values(prixPossedes).map((r) => r.releveLe),
         perimes,
         ignorees: nbIgnorees,
         maintenant: synchro.maintenant,
       }),
-    [synchro, tableau, nbIgnorees, perimes],
+    [synchro, tableau, nbIgnorees, perimes, prixPossedes],
   );
 
   const sansPrix = useMemo(
@@ -124,8 +126,8 @@ const OngletTableauDeBord: React.FC<Props> = ({ cacheWiki }) => {
     [collection.cartes],
   );
   const statsVentes = useMemo(
-    () => statistiquesVentes(suivi, synchro.maintenant),
-    [suivi, synchro.maintenant],
+    () => statistiquesVentes(suivi, synchro.maintenant, graphiques.affluence),
+    [suivi, synchro.maintenant, graphiques.affluence],
   );
   const listePriorites = useMemo(
     () =>

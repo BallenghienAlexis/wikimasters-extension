@@ -7,7 +7,7 @@
  * Règles : plus de statut local (les étiquettes du site font foi). Valeur et part valent `null`
  * quand elles n’ont pas de sens (jamais `NaN`).
  */
-import type { Collection } from './collection'
+import { estPossedee, prixDesCartesPossedees, type Collection } from './collection'
 import { calculerEcarts } from './ecarts'
 import type { Config } from './lot'
 import { ancienneteMaxPrixMs } from './ordonnanceur'
@@ -55,14 +55,14 @@ export function calculerTableauDeBord(
   maintenant: number,
 ): TableauDeBord {
   const cartes = collection.cartes
-  const hors = cartes
+  const hors = cartes.filter(estPossedee)
   const exemplaires = hors.reduce((s, c) => s + c.quantite, 0)
 
   const connues = hors.filter((c) => c.valeurMarchande !== null)
   const valeur = connues.length === 0 ? null : connues.reduce((s, c) => s + (c.valeurMarchande ?? 0) * c.quantite, 0)
   const partSansPrix = hors.length === 0 ? null : Math.round(((hors.length - connues.length) * 100) / hors.length)
 
-  const releves = Object.values(contexte.prix).map((p) => p.releveLe)
+  const releves = Object.values(prixDesCartesPossedees(cartes, contexte.prix)).map((p) => p.releveLe)
   return {
     exemplaires,
     distinctes: hors.length,

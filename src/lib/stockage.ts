@@ -17,7 +17,7 @@ import { validerEtiquettesSite, type EtiquetteSite } from './etiquettesPreexista
 import type { EtatOrdonnanceur } from './ordonnanceur';
 import { validerEtatSynchro } from './validerEtatSynchro';
 import { AMIS_INITIAUX, VERSION_AMIS_INITIAUX } from '../config/amis';
-import { ajouterEvenement, validerEvenements, VERSION_VENTES, type EvenementVente, type PointPrix } from './affluence';
+import { ajouterEvenement, MAX_RESULTATS, validerEvenements, VERSION_VENTES, type EvenementVente, type PointPrix } from './affluence';
 import { fusionnerAmisInitiaux, lirePreferences, preferencesParDefaut, type Preferences } from './tri';
 import { estObjet } from './valider';
 import { ajouterMesures, validerMesures, type CategorieDuree, type MesuresDurees } from './durees';
@@ -51,7 +51,7 @@ const CLE_VENTES = 'ventes';
 const CLE_AFFLUENCE_SITE = 'affluenceSite';
 const CLE_RESULTATS_VENTES = 'resultatsVentes';
 const CLE_ACTIVITE = 'activiteQuotidienne';
-const MAX_RESULTATS_VENTES = 500;
+const MAX_RESULTATS_VENTES = MAX_RESULTATS;
 const MAX_RELEVES_SITE = 2000;
 const CLE_RELEVE_MARCHE = 'releveMarche';
 const CLE_ETIQUETTES_SITE = 'etiquettesSite';
@@ -559,8 +559,17 @@ export function noterResultatsVentes(terminees: readonly VenteTerminee[], trajec
     const nouveaux = terminees
       .filter((v) => issueDe(v) !== 'annulee' && !connus.has(v.creeLe))
       .map((v) => resultatDeVente(v, Object.hasOwn(trajectoires, v.id) ? trajectoires[v.id] : undefined));
-    if (nouveaux.length === 0) return actuels;
-    const suite = [...actuels, ...nouveaux].sort((a, b) => a.at - b.at).slice(-MAX_RESULTATS_VENTES);
+    // Les enchères cumulées avant 2026-12-02 n’ont pas de titre : il est repris de l’historique courant quand il la porte encore.
+    const parDate = new Map(terminees.map((v) => [v.creeLe, v.titre]));
+    let completes = 0;
+    const base = actuels.map((e) => {
+      const titre = parDate.get(e.at);
+      if (e.titre !== undefined || titre === undefined || titre === '') return e;
+      completes += 1;
+      return { ...e, titre: titre.slice(0, 120) };
+    });
+    if (nouveaux.length === 0 && completes === 0) return actuels;
+    const suite = [...base, ...nouveaux].sort((a, b) => a.at - b.at).slice(-MAX_RESULTATS_VENTES);
     await chrome.storage.local.set({ [CLE_RESULTATS_VENTES]: { version: VERSION_VENTES, evenements: suite } });
     return suite;
   });
