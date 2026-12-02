@@ -6,7 +6,7 @@ import { TABLE_CONTRAT } from '../../src/lib/contrat'
 import { MAX_DESCRIPTION_RESUME, REDEMANDE_SANS_RESUME_MS, appliquerResumes, cartesAResumer, descriptionDepuisResume, validerMarquesResumes } from '../../src/lib/resumesSite'
 import { validerOrdre, validerResultat } from '../../src/lib/messages'
 import { creerEmetteur } from '../../src/lib/reseau'
-import { MAX_ECHECS_RESUMES, PAUSE_RESUMES_MS, lireResumes } from '../../src/app/lectureResumes'
+import { MAX_ECHECS_RESUMES, PAUSE_RESUMES_MS, lireResumes } from '../../src/app/chargeurResumes'
 import { themesPrincipaux } from '../../src/lib/themes'
 import type { Carte } from '../../src/lib/collection'
 

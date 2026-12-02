@@ -16,7 +16,7 @@ import {
   enregistrerMarquesResumes,
   enregistrerVerrouRequete,
 } from '../lib/stockage';
-import { lireResumes } from './lectureResumes';
+import { lireResumes } from './chargeurResumes';
 import { contexteExecution } from './pilotageLots';
 
 interface Props {
