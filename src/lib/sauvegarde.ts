@@ -1,7 +1,7 @@
 // Sauvegarde complète : un seul fichier pour transvaser les données saisies à la main d'un PC à l'autre.
 // Logique pure, sans `chrome.*`. Liste blanche : seuls les champs ci-dessous sont écrits dans le fichier ;
 // aucun secret (jeton, cookie, clé), aucun identifiant d'exemplaire du site, aucun cache ni état de synchro.
-import { analyserStockage, meilleureDescription, MAX_CARTES, type Carte, type Collection } from './collection';
+import { analyserStockage, meilleureDescription, meilleurResume, MAX_CARTES, type Carte, type Collection } from './collection';
 import { MAX_EVENEMENTS, validerEvenements, type EvenementVente } from './affluence';
 import { fusionnerAmisInitiaux, MODES_ETIQUETTES, modeEtiquettes, plafondDefausse, type Ami, type ModeEtiquettes, type Preferences } from './tri';
 import type { Registre } from './actions';
@@ -22,7 +22,7 @@ export type PolitiqueConflit = 'garder-ici' | 'remplacer';
 /** Champs d'une carte conservés dans la sauvegarde. */
 export type CarteSauvegardee = Pick<
   Carte,
-  'id' | 'titre' | 'rarete' | 'description' | 'quantite' | 'url' | 'favori' | 'prixCible' | 'note' | 'ami' | 'valeurMarchande' | 'choixFavori' | 'themesChoisis'
+  'id' | 'titre' | 'rarete' | 'description' | 'resume' | 'quantite' | 'url' | 'favori' | 'prixCible' | 'note' | 'ami' | 'valeurMarchande' | 'choixFavori' | 'themesChoisis'
 >;
 
 export interface Sauvegarde {
@@ -57,6 +57,8 @@ const garderChamps = (c: Carte): CarteSauvegardee => ({
   titre: c.titre,
   rarete: c.rarete,
   description: c.description,
+  // Résumé du site (texte public du catalogue) : il voyage avec la carte pour ne pas être relu sur chaque PC.
+  ...(c.resume === undefined ? {} : { resume: c.resume }),
   quantite: c.quantite,
   url: c.url,
   favori: c.favori,
@@ -305,6 +307,7 @@ export function appliquerImport(locales: Donnees, s: Sauvegarde, politique: Poli
         : {}),
       valeurMarchande: valeur,
       description: meilleureDescription(locale.description, sauvee.description),
+      ...(meilleurResume(locale.resume, sauvee.resume) === undefined ? {} : { resume: meilleurResume(locale.resume, sauvee.resume) }),
       url: locale.url ?? sauvee.url,
     });
   }

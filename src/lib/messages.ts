@@ -8,6 +8,7 @@
  *
  * Logique pure : pas de `chrome.runtime` ici.
  */
+import { MAX_RESUME } from './contrat/lecture'
 import { estDureeSite } from './affluence'
 import { CAUSE_CARTE_INDISPONIBLE, CAUSE_VERIFICATION_HUMAINE, ID_CARTE_ETIQUETTES, TYPES_ACTION, type Action, type ResultatAction, type TypeAction } from './actions'
 
@@ -140,6 +141,10 @@ export function validerOrdre(brut: unknown): Action | null {
 
   switch (type as TypeAction) {
     case 'lecture':
+      if ('cible' in ordre && ordre.cible === 'resume') {
+        const idCarteSite = uuid(ordre.idCarteSite)
+        return cles(ordre, ['type', 'idCarte', 'cible', 'idCarteSite']) && idCarteSite !== null ? { type: 'lecture', idCarte, cible: 'resume', idCarteSite } : null
+      }
       if ('cible' in ordre) return cles(ordre, ['type', 'idCarte', 'cible']) && (ordre.cible === 'etiquettes' || ordre.cible === 'tags') ? { type: 'lecture', idCarte, cible: ordre.cible } : null
       return cles(ordre, ['type', 'idCarte']) ? { type: 'lecture', idCarte } : null
     case 'creation-etiquette': {
@@ -212,7 +217,8 @@ export function validerResultat(brut: unknown): ResultatAction | null {
   const avecVentes = resultat !== null && 'ventes' in resultat
   const avecPrix = resultat !== null && 'prix' in resultat
   const avecEtiquettes = resultat !== null && 'etiquettes' in resultat
-  if (!resultat || !cles(resultat, ['classe', 'codeHttp', 'cause', ...(avecId ? ['idEtiquette'] : []), ...(avecDiag ? ['diagnostic'] : []), ...(avecVentes ? ['ventes'] : []), ...(avecPrix ? ['prix'] : []), ...(avecEtiquettes ? ['etiquettes'] : [])])) return null
+  const avecResume = resultat !== null && 'resume' in resultat
+  if (!resultat || !cles(resultat, ['classe', 'codeHttp', 'cause', ...(avecId ? ['idEtiquette'] : []), ...(avecDiag ? ['diagnostic'] : []), ...(avecVentes ? ['ventes'] : []), ...(avecPrix ? ['prix'] : []), ...(avecEtiquettes ? ['etiquettes'] : []), ...(avecResume ? ['resume'] : [])])) return null
   const { classe, codeHttp } = resultat
   if (typeof classe !== 'string' || !(CLASSES as readonly string[]).includes(classe)) return null
   if (codeHttp !== null) {
@@ -247,8 +253,9 @@ export function validerResultat(brut: unknown): ResultatAction | null {
       etiquettes.push({ id, nom, nbCartes })
     }
   }
+  if (avecResume && (typeof resultat.resume !== 'string' || resultat.resume.length > MAX_RESUME)) return null
   if (avecPrix && (typeof resultat.prix !== 'number' || !Number.isSafeInteger(resultat.prix) || resultat.prix < 1 || resultat.prix > PRIX_MAX)) return null
-  const base = { classe: classe as ResultatAction['classe'], codeHttp: codeHttp as number | null, cause, ...(diagnostic !== undefined ? { diagnostic } : {}), ...(ventes !== undefined ? { ventes } : {}), ...(avecPrix ? { prix: resultat.prix as number } : {}), ...(etiquettes !== undefined ? { etiquettes } : {}) }
+  const base = { classe: classe as ResultatAction['classe'], codeHttp: codeHttp as number | null, cause, ...(diagnostic !== undefined ? { diagnostic } : {}), ...(ventes !== undefined ? { ventes } : {}), ...(avecPrix ? { prix: resultat.prix as number } : {}), ...(etiquettes !== undefined ? { etiquettes } : {}), ...(avecResume ? { resume: resultat.resume as string } : {}) }
   if (!avecId) return base
   const idEtiquette = uuid(resultat.idEtiquette)
   return idEtiquette === null ? null : { ...base, idEtiquette }

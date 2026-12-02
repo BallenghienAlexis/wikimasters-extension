@@ -128,7 +128,7 @@ const CarteLigne: React.FC<Props> = ({ carte, onEdition: onEditionCarte, refLign
           <EditeurThemes
             titre={carte.titre}
             choisis={carte.themesChoisis ?? null}
-            automatiques={themesPrincipaux({ titre: carte.titre, description: carte.description })}
+            automatiques={themesPrincipaux({ titre: carte.titre, description: carte.description, resume: carte.resume })}
             onValider={(themes) => onEdition({ themesChoisis: themes })}
             onFermer={() => setThemesOuverts(false)}
           />

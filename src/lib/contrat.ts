@@ -35,6 +35,8 @@ export interface EntreeContrat {
   lireVentes?: (json: unknown) => { enCours: number; max: number } | null
   /** Étiquettes du compte lues dans une réponse conforme (lecture de `my-collection/stats`, cible `etiquettes`). */
   lireEtiquettes?: (json: unknown) => Array<{ id: string; nom: string; nbCartes: number }> | null
+  /** Résumé d'une carte lu dans une réponse conforme (`GET /rest/v1/cards?select=summary`, cible `resume`) ; `''` : carte sans résumé. */
+  lireResume?: (json: unknown) => string | null
   /** `{ entete: 'session' }` si la requête exige le jeton de session (ajouté par `reseau.ts`), sinon `null`. */
   auth: { entete: string } | null
   /**

@@ -37,6 +37,34 @@ export const ENTREE_LECTURE_TAGS: EntreeContrat = {
   validerReponse: (statut, json) => (statut === 200 && Array.isArray(json) ? 'reussie' : 'hors-contrat'),
 }
 
+/**
+ * Lecture seule du résumé d'une carte par l'hôte Supabase du site (Alexis, 2026-12-02 : `GET /rest/v1/cards?select=summary&id=eq.<card_id>`,
+ * relevé dans son navigateur : réponse 200, introduction de type Wikipédia). Mêmes hôte, en-têtes et jeton en mémoire
+ * que les autres lectures et écritures Supabase (ajoutés par `reseau.ts`) ; aucun en-tête de plus.
+ * Le filtre `id=eq.` renvoie un tableau (zéro ou une ligne) : seul le champ `summary` est retenu.
+ */
+export const MAX_RESUME = 6000
+export const ENTREE_LECTURE_RESUME: EntreeContrat = {
+  methode: 'GET',
+  modeleChemin: '/rest/v1/cards?select=summary&id=eq.<card_id>',
+  construireChemin: (action) => {
+    if (action.type !== 'lecture' || action.cible !== 'resume' || typeof action.idCarteSite !== 'string' || !UUID.test(action.idCarteSite)) throw new Error('identifiant de carte invalide')
+    return `/rest/v1/cards?select=summary&id=eq.${encodeURIComponent(action.idCarteSite)}`
+  },
+  construireCorps: () => null,
+  sansCorps: true,
+  auth: { entete: 'session' },
+  lireResume: (json) => {
+    if (!Array.isArray(json) || json.length > 1) return null
+    if (json.length === 0) return ''
+    const ligne = json[0]
+    if (!estObjet(ligne)) return null
+    if (ligne.summary === null || ligne.summary === undefined) return ''
+    return typeof ligne.summary === 'string' ? ligne.summary.slice(0, MAX_RESUME) : null
+  },
+  validerReponse: (statut, json) => (statut === 200 && Array.isArray(json) ? 'reussie' : 'hors-contrat'),
+}
+
 export const ENTREES_LECTURE: Partial<Record<TypeAction, EntreeContrat>> = {
   lecture: {
     methode: 'GET',

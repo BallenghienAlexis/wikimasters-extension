@@ -180,6 +180,28 @@ describe('ordonnanceur — critère 1 : total inchangé, la collection est relue
   });
 });
 
+describe('ordonnanceur — catégorie du site comme description initiale', () => {
+  const avecCategorie = (n: number) => ({ ...exemplaire(n), card: { rarity: 'R', wikipedia_title: `Carte ${n}`, category: 'pilote automobile turc' } });
+  const siteAvec = (exemplaires: ReturnType<typeof avecCategorie>[], locale: Collection = collectionDe([])) =>
+    banc((chemin) => {
+      if (chemin.includes('/stats')) return { statut: 200, json: statsJson(exemplaires.length) };
+      const p = Number(/page=(\d+)/.exec(chemin)![1]);
+      return { statut: 200, json: { collection: exemplaires.slice(p * 50, (p + 1) * 50) } };
+    }, locale);
+
+  it('remplit la description vide avec la catégorie', async () => {
+    const b = siteAvec([avecCategorie(1)]);
+    const r = await synchroniser({ ...b.deps, maxPrix: 0 });
+    expect(r.collection.cartes.find((c) => c.id === idCarte(1))!.description).toBe('pilote automobile turc');
+  });
+
+  it('ne remplace jamais une description existante', async () => {
+    const b = siteAvec([avecCategorie(1)], collectionDe([carteLocale(1, { description: 'Un long résumé déjà lu sur le site.' })]));
+    const r = await synchroniser({ ...b.deps, maxPrix: 0 });
+    expect(r.collection.cartes.find((c) => c.id === idCarte(1))!.description).toBe('Un long résumé déjà lu sur le site.');
+  });
+});
+
 describe('ordonnanceur — critère 2 : pages dans l’ordre jusqu’à la dernière page', () => {
   it('lit les pages 0, 1, … dans l’ordre sans demander de page au-delà de la fin, et enregistre étiquettes et favoris', async () => {
     const exemplaires = [exemplaire(1, { tags: ['Garder'] }), exemplaire(2, { starred: true }), exemplaire(3)];

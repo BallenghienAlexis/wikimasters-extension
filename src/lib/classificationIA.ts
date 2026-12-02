@@ -1,6 +1,7 @@
 // Classement des cartes sans thème fiable par l’API Claude (décision d’Alexis, 2026-11-15) : logique pure.
 // Prompt générique et fixe, réponse JSON validée strictement (1 à 4 thèmes du catalogue), cache persistant par titre.
 // Aucun appel réseau ici : l’exécuteur est `src/app/classerIA.ts`. Aucune clé n’est lue ni stockée dans ce module.
+import { descriptionDepuisResume } from './resumesSite';
 import type { Carte } from './collection';
 import { DEFINITIONS_THEMES, MAX_THEMES_PAR_CARTE } from './themes';
 
@@ -96,7 +97,8 @@ export function cartesAClasser(cartes: readonly Carte[], cache: CacheIA, sansThe
   for (const c of cartes) {
     if (c.idsSite === null || vus.has(c.titre) || Object.hasOwn(cache.entrees, c.titre) || !sansTheme(c)) continue;
     vus.add(c.titre);
-    liste.push({ titre: c.titre, description: c.description });
+    // Descripteur du site, complété du début du résumé quand il existe (texte public du catalogue ; coupé à 200 caractères à l'envoi).
+    liste.push({ titre: c.titre, description: c.resume ? descriptionDepuisResume(c.resume, c.description) : c.description });
   }
   return liste;
 }

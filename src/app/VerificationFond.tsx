@@ -1,6 +1,6 @@
 import React, { useEffect, useSyncExternalStore } from 'react';
 import type { Carte } from '../lib/collection';
-import { sansThemeLocal } from '../lib/themes';
+import { sansThemeAvantResume } from '../lib/themes';
 import type { CacheWikipedia } from '../lib/wikipedia';
 import { dureeRestante } from '../lib/progression';
 import { estMesuree, mesuresCourantes, secondesPar } from '../lib/durees';
@@ -30,7 +30,7 @@ const VerificationFond: React.FC<Props> = ({ cartes, prete, onCache }) => {
 
   useEffect(() => {
     if (!prete) return;
-    const titres = [...new Set(cartes.filter(sansThemeLocal).map((c) => c.titre))];
+    const titres = [...new Set(cartes.filter(sansThemeAvantResume).map((c) => c.titre))];
     if (titres.length > 0) file.demander(titres, true);
   }, [cartes, prete, file]);
 

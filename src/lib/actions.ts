@@ -37,7 +37,12 @@ export interface ActionLecture extends ActionBase {
    * `GET /rest/v1/tags` (hôte Supabase du site) pour retrouver aussi les étiquettes sans carte, que `my-collection/stats` ne
    * liste pas (Alexis, 2026-11-24).
    */
-  cible?: 'etiquettes' | 'tags'
+  cible?: 'etiquettes' | 'tags' | 'resume'
+  /**
+   * Cible `resume` (Alexis, 2026-12-02) : identifiant de la carte du site (`card_id`, UUID) dont on lit le résumé,
+   * `GET /rest/v1/cards?select=summary&id=eq.<card_id>` sur l'hôte Supabase du site. `idCarte` reste l'identifiant local.
+   */
+  idCarteSite?: string
 }
 
 export interface ActionCreationEtiquette extends ActionBase {
@@ -177,6 +182,8 @@ export interface ResultatAction {
   etiquettes?: Array<{ id: string; nom: string; nbCartes: number }>
   /** Prix de départ réellement envoyé d’une enchère (tendance relue juste avant), entier validé. */
   prix?: number
+  /** Résumé de la carte lu par une action `lecture` de cible `resume` (texte du site, tronqué à 6 000 caractères) ; `''` si le site n'en a pas. */
+  resume?: string
 }
 
 /**

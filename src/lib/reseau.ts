@@ -8,7 +8,7 @@
  */
 import { CAUSE_CARTE_INDISPONIBLE, CAUSE_VERIFICATION_HUMAINE, CODE_VERIFICATION_HUMAINE, type Action, type ResultatAction } from './actions'
 import type { EntreeContrat, TableContrat } from './contrat'
-import { ENTREE_LECTURE_TAGS } from './contrat/lecture'
+import { ENTREE_LECTURE_RESUME, ENTREE_LECTURE_TAGS } from './contrat/lecture'
 import { enteteAuthentification, sessionCourante, type SessionLue } from './jeton'
 import { analyserPrix, analyserTendance, type TendancePrix } from './lectureApi'
 import { prixDepartSelonTendance } from './prixTendance'
@@ -144,7 +144,8 @@ export function creerEmetteur(deps: DependancesReseau): (ordre: Action) => Promi
 
   const emettreBrut = async (ordre: Action): Promise<ResultatAction> => {
     const lectureTags = ordre.type === 'lecture' && ordre.cible === 'tags'
-    const entree: EntreeContrat | undefined = lectureTags && deps.table.lecture !== undefined ? ENTREE_LECTURE_TAGS : deps.table[ordre.type]
+    const lectureResume = ordre.type === 'lecture' && ordre.cible === 'resume'
+    const entree: EntreeContrat | undefined = deps.table.lecture !== undefined && lectureTags ? ENTREE_LECTURE_TAGS : deps.table.lecture !== undefined && lectureResume ? ENTREE_LECTURE_RESUME : deps.table[ordre.type]
     if (entree === undefined) return NON_DISPONIBLE
 
     // Validation sans toucher à la session : chemin, corps et origine d'abord.
@@ -236,8 +237,9 @@ export function creerEmetteur(deps: DependancesReseau): (ordre: Action) => Promi
       }
       const id = entree.lireIdEtiquette?.(json) ?? null
       const ventes = entree.lireVentes?.(json) ?? null
+      const resume = lectureResume ? (entree.lireResume?.(json) ?? null) : null
       const etiquettes = ordre.type === 'lecture' && (ordre.cible === 'etiquettes' || ordre.cible === 'tags') ? (entree.lireEtiquettes?.(json) ?? null) : null
-      return { classe: 'reussie', codeHttp: reponse.status, cause: 'action réussie', ...(id !== null ? { idEtiquette: id } : {}), ...(ventes !== null ? { ventes } : {}), ...(etiquettes !== null ? { etiquettes } : {}) }
+      return { classe: 'reussie', codeHttp: reponse.status, cause: 'action réussie', ...(id !== null ? { idEtiquette: id } : {}), ...(ventes !== null ? { ventes } : {}), ...(etiquettes !== null ? { etiquettes } : {}), ...(resume !== null ? { resume } : {}) }
     } catch (e) {
       const delai = e instanceof Error && e.name === 'AbortError'
       return { classe: 'inconnu', codeHttp: null, cause: delai ? 'délai dépassé' : 'erreur réseau' }
