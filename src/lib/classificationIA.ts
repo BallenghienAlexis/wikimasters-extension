@@ -214,12 +214,11 @@ export function exporterEnFichiers(cartes: readonly CarteAClasser[], taille = CA
   }));
 }
 
-/** Note les titres de chaque fichier exporté (identifiant de fichier = `<marque>-<rang>`), en gardant le fichier du premier export des titres encore sans réponse. */
+/** Note les titres de chaque fichier exporté (identifiant de fichier = `<marque>-<rang>`), en remplaçant un export précédent des mêmes titres. */
 export function marquerExportes(cache: CacheIA, fichiers: readonly FichierExport[], marque: string): CacheIA {
   const exportes = Object.assign(Object.create(null) as Record<string, string>, cache.exportes);
   fichiers.forEach((f, n) => {
-    // Un titre déjà exporté et pas encore répondu garde son premier fichier : un nouvel export ne décale pas le découpage d’une réponse attendue.
-    for (const titre of f.titres) if (!Object.hasOwn(exportes, titre) && Object.keys(exportes).length < MAX_EXPORTES) exportes[titre] = `${marque}-${n + 1}`;
+    for (const titre of f.titres) if (Object.hasOwn(exportes, titre) || Object.keys(exportes).length < MAX_EXPORTES) exportes[titre] = `${marque}-${n + 1}`;
   });
   return { ...cache, exportes };
 }
@@ -247,7 +246,10 @@ export function appliquerImport(cache: CacheIA, resultats: ReadonlyMap<string, r
   const entrees = Object.assign(Object.create(null) as Record<string, string[]>, avec.entrees);
   const reste = Object.create(null) as Record<string, string>;
   for (const [titre, lot] of Object.entries(exportes)) {
-    if (!repondus.has(lot)) reste[titre] = lot;
+    if (!repondus.has(lot)) {
+      // Un titre déjà répondu (thèmes reçus) n’a plus à attendre : il ne gonfle pas la taille de son ancien lot.
+      if (!Object.hasOwn(entrees, titre)) reste[titre] = lot;
+    }
     else if (!Object.hasOwn(entrees, titre)) entrees[titre] = [];
   }
   const { exportes: _anciens, ...sans } = avec;
