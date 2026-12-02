@@ -520,7 +520,7 @@ export const aThemesIA = (titre: string): boolean => (themesIA.get(titre)?.lengt
 
 /**
  * Carte « épuisée » (Alexis, 2026-12-02) : elle a traversé toutes les étapes d’attribution des thèmes (mots-clés, Wikipédia, Wikidata
- * à jour, résumé du site, puis IA, dont l’export manuel) et n’a toujours aucun thème fiable. Une carte pas encore lue sur Wikipédia,
+ * à jour, IA dont l’export manuel, puis résumé du site) et n’a toujours aucun thème fiable. Une carte pas encore lue sur Wikipédia,
  * dont le résumé du site n’a pas encore été demandé (`resume` absent), ou pas encore passée par l’IA n’est jamais épuisée. C’est la
  * seule condition qui lève l’exclusion « à classer » pour la défausse.
  */

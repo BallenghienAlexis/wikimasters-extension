@@ -130,7 +130,8 @@ const App: React.FC = () => {
 
         <BandeauActivite />
         <VerificationFond cartes={collection.cartes} prete={chargee && !blocage} onCache={donnees.appliquerCacheWiki} />
-        <LectureResumes cartes={collection.cartes} prete={chargee && !blocage} />
+        {/* Attend le cache IA : sans lui, une carte classée par l'IA semblerait sans thème et son résumé serait demandé pour rien. */}
+        <LectureResumes cartes={collection.cartes} prete={chargee && !blocage && donnees.cacheIALu} />
 
         <div role="tabpanel" id={idPanneau(actif)} aria-labelledby={idOnglet(actif)} tabIndex={0}>
           {panneau}
