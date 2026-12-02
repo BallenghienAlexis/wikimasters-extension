@@ -35,6 +35,8 @@ export interface CarteLue {
   etiquettesSite: string[];
   /** Visuel de la carte (`card.image_url`, https seulement) ; null si absent, masqué par le site (`hide_image`) ou illisible. */
   image: string | null;
+  /** Descripteur court du site (`card.category`, « pilote automobile turc »), 200 caractères au plus ; null si absent ou illisible. */
+  categorie: string | null;
 }
 
 export interface PageLue {
@@ -106,6 +108,7 @@ function convertirExemplaire(brut: unknown): CarteLue | null {
     favori: brut.starred,
     etiquettesSite,
     image: carte.hide_image === true ? null : adresseImage(carte.image_url),
+    categorie: typeof carte.category === 'string' && carte.category.trim() !== '' && carte.category.length <= 200 ? carte.category.trim() : null,
   };
 }
 

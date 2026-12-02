@@ -20,3 +20,7 @@ Décision : B. Les pièges (Four crématoire, Cambuses nord-américaines, Longmo
 - Refaire la mesure avec les vrais résumés (plus longs) : exporter `description` après la lecture de fond, puis rejouer le banc. Aucune sauvegarde avec résumés n'existe encore.
 - Concepts à comparer ensuite, base = B : définition seule (première phrase) contre résumé entier ; pondération des phrases suivantes ; accord résumé + Wikidata comme confirmation ; `summary` comme entrée de l'export IA à la place de la description courte.
 - E2e léger de la ligne « Lecture en arrière-plan des résumés » (`LectureResumes.tsx`, tous onglets) : non fait.
+
+## Catégorie du site (`card.category`, ajout du 2026-12-02)
+
+Le site renvoie déjà un court descripteur par carte dans `my-collection` (ex. « pilote automobile turc », parfois nul). Il est maintenant lu et rangé dans `description` quand celle-ci est vide, sans requête de plus. Options à comparer sur le banc : A titre seul, A' titre + catégorie, B + résumé global, C + résumé en repli. Les 277 cartes du banc n'ont pas de catégorie : seule la comparaison A / A' sur l'exemple « Salih Yoluç » (aucun thème → au moins un thème) est mesurée. À reprendre : mesurer A' à grande échelle une fois les catégories stockées après une synchro.

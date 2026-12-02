@@ -213,6 +213,7 @@ const identique = (locale: Carte | undefined, lue: CarteLue): boolean =>
   locale.quantite === lue.quantite &&
   locale.favori === lue.favori &&
   (locale.image ?? null) === lue.image &&
+  (locale.description.trim() !== '' || lue.categorie === null) &&
   memeEnsemble(locale.idsSite, lue.idsSite) &&
   memeEnsemble(locale.etiquettesSite, lue.etiquettesSite);
 
@@ -221,7 +222,7 @@ function nouvelleCarte(lue: CarteLue): Carte {
     id: lue.id,
     titre: lue.titre,
     rarete: lue.rarete,
-    description: '',
+    description: lue.categorie ?? '',
     quantite: lue.quantite,
     url: null,
     ...(lue.image ? { image: lue.image } : {}),
@@ -658,7 +659,9 @@ export async function synchroniser(deps: DependancesSynchro): Promise<ResultatSy
         exemplairesGagnes += c.quantite - locale.quantite;
         // Faits du site seulement : l’édition locale (dont `decidePar`) n’est jamais touchée. L’image lue fait foi :
         // masquée (`hide_image`), retirée ou refusée, l’ancienne adresse est oubliée.
-        parId.set(c.id, { ...avecImageLue(locale, c.image), quantite: c.quantite, favori: c.favori, idsSite: c.idsSite, etiquettesSite: c.etiquettesSite });
+        // Le descripteur du site (`category`) ne sert que de description de départ : jamais au-dessus d'un texte déjà là (résumé, saisie).
+        const description = locale.description.trim() === '' && c.categorie !== null ? c.categorie : locale.description;
+        parId.set(c.id, { ...avecImageLue(locale, c.image), description, quantite: c.quantite, favori: c.favori, idsSite: c.idsSite, etiquettesSite: c.etiquettesSite });
       }
       await deps.enregistrer(instantane(), etat);
       deps.mesurer?.('lecture', horloge.now() - debutPage);

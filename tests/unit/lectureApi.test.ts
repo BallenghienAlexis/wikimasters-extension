@@ -88,6 +88,7 @@ describe('analyserPage', () => {
         favori: true,
         etiquettesSite: ['Thème · Chats'],
         image: null,
+        categorie: null,
       },
     ]);
   });
@@ -139,8 +140,19 @@ describe('analyserPage', () => {
     expect(texte).not.toContain('secret-utilisateur');
     expect(texte).not.toContain('u-fictif');
     expect(Object.keys(r!.cartes[0]!).sort()).toEqual(
-      ['cardId', 'etiquettesSite', 'favori', 'id', 'idsSite', 'image', 'quantite', 'rarete', 'titre'].sort(),
+      ['cardId', 'categorie', 'etiquettesSite', 'favori', 'id', 'idsSite', 'image', 'quantite', 'rarete', 'titre'].sort(),
     );
+  });
+});
+
+describe('analyserPage : descripteur court du site (category)', () => {
+  const elementAvec = (category: unknown) => ({ ...element(), card: { ...(element() as { card: object }).card, category } });
+  it('retient « category » (200 caractères au plus), sinon null', () => {
+    expect(analyserPage(page([elementAvec('pilote automobile turc')]))!.cartes[0]!.categorie).toBe('pilote automobile turc');
+    expect(analyserPage(page([elementAvec(null)]))!.cartes[0]!.categorie).toBeNull();
+    expect(analyserPage(page([elementAvec('  ')]))!.cartes[0]!.categorie).toBeNull();
+    expect(analyserPage(page([elementAvec('x'.repeat(201))]))!.cartes[0]!.categorie).toBeNull();
+    expect(analyserPage(page([elementAvec(42)]))!.cartes[0]!.categorie).toBeNull();
   });
 });
 
