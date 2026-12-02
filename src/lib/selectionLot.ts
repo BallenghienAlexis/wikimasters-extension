@@ -20,7 +20,7 @@ export const estProposable = (c: Carte): boolean => !estFavoriVerrouille(c) && !
 /**
  * Proposable à la défausse ou à la vente manuelle : comme `estProposable`, mais une carte « épuisée » (toutes les étapes de thèmes faites,
  * export IA compris, toujours aucun thème fiable) l’est aussi (Alexis, 2026-12-02) : défausse sous le plafond, « à vendre » au-dessus.
- * La relance automatique, elle, reste sur `estProposable` (aucune mise en vente automatique d’une carte sans thème).
+ * La relance automatique l’utilise aussi (Alexis, 2026-12-02), mais ne retient que les enchères : elle ne défausse jamais.
  */
 export const estProposablePourDefausse = (c: Carte): boolean =>
   estProposable(c) || (!estFavoriVerrouille(c) && c.idsSite !== null && c.idsSite.length > 0 && c.quantite > 0 && epuiseeDeThemes(c))

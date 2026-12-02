@@ -133,3 +133,18 @@ describe('lecture Wikipédia à jour', () => {
     expect(titresLusParWikipedia(cacheVide()).size).toBe(0)
   })
 })
+
+describe('relance automatique', () => {
+  it('peut choisir une carte épuisée au-dessus du plafond, jamais une non épuisée', async () => {
+    const { choisirProchaineEnchere } = await import('../../src/lib/relanceVentes')
+    const entree = (cartes: Carte[]) => ({
+      collection: { ...collectionVide(), cartes }, preferences: prefs, enCours: 0, max: 5,
+      exemplairesEnVente: new Set<string>(), exemplairesEcartes: new Set<string>(),
+    })
+    const c = carte('a', { valeurMarchande: 80, prixCible: 10 })
+    expect(choisirProchaineEnchere(entree([c]))).toBeNull()
+    epuiser()
+    expect(choisirProchaineEnchere(entree([c]))?.action.idCarte).toBe('a')
+    expect(choisirProchaineEnchere(entree([carte('b', { valeurMarchande: 2 })]))).toBeNull()
+  })
+})
