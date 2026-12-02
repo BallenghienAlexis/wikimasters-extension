@@ -18,8 +18,9 @@ export type ChoixCarte = 'aucun' | 'vendre' | 'defausser'
 export const estProposable = (c: Carte): boolean => !estFavoriVerrouille(c) && !estACLasser(c) && c.idsSite !== null && c.idsSite.length > 0 && c.quantite > 0
 
 /**
- * Proposable à la défausse : comme `estProposable`, mais une carte « épuisée » (toutes les étapes de thèmes faites, export IA compris,
- * toujours aucun thème fiable) l’est aussi (Alexis, 2026-12-02). Jamais pour la vente : sans thème fiable, pas de mise en vente.
+ * Proposable à la défausse ou à la vente manuelle : comme `estProposable`, mais une carte « épuisée » (toutes les étapes de thèmes faites,
+ * export IA compris, toujours aucun thème fiable) l’est aussi (Alexis, 2026-12-02) : défausse sous le plafond, « à vendre » au-dessus.
+ * La relance automatique, elle, reste sur `estProposable` (aucune mise en vente automatique d’une carte sans thème).
  */
 export const estProposablePourDefausse = (c: Carte): boolean =>
   estProposable(c) || (!estFavoriVerrouille(c) && c.idsSite !== null && c.idsSite.length > 0 && c.quantite > 0 && epuiseeDeThemes(c))
@@ -103,9 +104,8 @@ export function versSelection(cartes: readonly Carte[], choix: Choix): Selection
   for (const c of cartes) {
     const x = choix.get(c.id)
     if (!x || !estProposablePourDefausse(c)) continue
-    if (x.choix === 'vendre') {
-      if (estProposable(c)) vendre.push(c.id)
-    } else if (x.choix === 'defausser') defausser[c.id] = Math.max(1, Math.min(x.exemplaires, c.quantite, c.idsSite?.length ?? 0))
+    if (x.choix === 'vendre') vendre.push(c.id)
+    else if (x.choix === 'defausser') defausser[c.id] = Math.max(1, Math.min(x.exemplaires, c.quantite, c.idsSite?.length ?? 0))
   }
   return { vendre, defausser }
 }
@@ -172,7 +172,7 @@ export function verdictCarte(c: Carte, preferences: Preferences, sansPrix: Reado
     if (c.valeurMarchande <= plafondDefausse(preferences)) {
       return v('defausser', 'defausse-sans-theme', `${sansTheme}, valeur ${c.valeurMarchande} au plafond de défausse (${plafondDefausse(preferences)}) ou en dessous`, 'Sans thème fiable', exemplairesADefausser(c))
     }
-    return v('garder', 'a-classer', `${sansTheme}, mais valeur ${c.valeurMarchande} au-dessus du plafond de défausse (${plafondDefausse(preferences)})`, 'Sans thème, valeur élevée')
+    return v('vendre', 'enchere', `${sansTheme}, valeur ${c.valeurMarchande} au-dessus du plafond de défausse (${plafondDefausse(preferences)}) : à vendre`, `Sans thème, à vendre (${c.valeurMarchande})`)
   }
   if (raison !== null) {
     const code: CodeVerdict = estFavoriVerrouille(c) ? 'favori' : c.idsSite === null || c.idsSite.length === 0 || c.quantite <= 0 ? 'non-reliee' : 'a-classer'

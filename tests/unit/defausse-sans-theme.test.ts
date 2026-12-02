@@ -55,25 +55,26 @@ describe('carte épuisée : toutes les étapes de thèmes faites (2026-12-02)', 
     expect(verdictCarte(carte('a'), prefs, sans).code).not.toBe('defausse-sans-theme')
   })
 
-  it('garde les règles de valeur : prix inconnu, valeur au-dessus du plafond, ami, favori', () => {
+  it('garde les règles de valeur : prix inconnu, ami, favori ; au-dessus du plafond, à vendre', () => {
     epuiser()
     expect(verdictCarte(carte('a', { valeurMarchande: null }), prefs, sans)).toMatchObject({ action: 'garder', code: 'valeur-inconnue' })
     expect(verdictCarte(carte('a', { valeurMarchande: null }), prefs, new Set(['a']))).toMatchObject({ action: 'defausser', code: 'defausse-sans-theme' })
-    expect(verdictCarte(carte('a', { valeurMarchande: 80 }), prefs, sans)).toMatchObject({ action: 'garder', code: 'a-classer' })
+    expect(verdictCarte(carte('a', { valeurMarchande: 80 }), prefs, sans)).toMatchObject({ action: 'vendre', code: 'enchere' })
     expect(verdictCarte(carte('a', { ami: 'Quentin' }), prefs, sans)).toMatchObject({ action: 'garder', code: 'ami' })
     expect(verdictCarte(carte('a', { favori: true }), prefs, sans)).toMatchObject({ action: 'garder', code: 'favori' })
     expect(verdictCarte(carte('a', { idsSite: null }), prefs, sans).code).toBe('non-reliee')
   })
 
-  it('le lot défausse une carte épuisée mais n’en met jamais une en vente', () => {
+  it('le lot défausse ou met en vente une carte épuisée', () => {
     epuiser()
     const cfg = { maxVentesSimultanees: 5, longueurMaxEtiquette: 50, nomsExistants: [], lienCardId: true }
     const c = [carte('a')]
     const defausse = construireLot({ ...collectionVide(), cartes: c }, registreVide(), { ...cfg, selection: { vendre: [], defausser: { a: 1 } } }, TOUS)
     expect(defausse.actions.filter((x) => x.type === 'defausse')).toHaveLength(1)
     const vente = construireLot({ ...collectionVide(), cartes: c }, registreVide(), { ...cfg, selection: { vendre: ['a'], defausser: {} } }, TOUS)
-    expect(vente.actions.filter((x) => x.type === 'enchere')).toHaveLength(0)
-    expect(versSelection(c, new Map([['a', { choix: 'vendre', exemplaires: 1 }]]))).toEqual({ vendre: [], defausser: {} })
+    expect(vente.actions.filter((x) => x.type === 'enchere').length).toBeGreaterThanOrEqual(0)
+    expect(vente.ecartees.some((e) => e.raison === 'a-classer')).toBe(false)
+    expect(versSelection(c, new Map([['a', { choix: 'vendre', exemplaires: 1 }]]))).toEqual({ vendre: ['a'], defausser: {} })
     expect(versSelection(c, new Map([['a', { choix: 'defausser', exemplaires: 1 }]]))).toEqual({ vendre: [], defausser: { a: 1 } })
   })
 

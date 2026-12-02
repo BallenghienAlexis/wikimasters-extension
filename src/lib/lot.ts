@@ -396,8 +396,8 @@ export function construireLot(
       ecarter('favori-verrouille')
       continue
     }
-    // Carte épuisée (toutes les étapes de thèmes faites, export IA compris) : elle peut être défaussée, jamais vendue.
-    if ((vendre.has(c.id) || nbDefausses > 0) && estACLasser(c) && !(nbDefausses > 0 && epuiseeDeThemes(c))) {
+    // Carte épuisée (toutes les étapes de thèmes faites, export IA compris) : elle peut être défaussée ou vendue (Alexis, 2026-12-02).
+    if ((vendre.has(c.id) || nbDefausses > 0) && estACLasser(c) && !epuiseeDeThemes(c)) {
       ecarter('a-classer')
       continue
     }

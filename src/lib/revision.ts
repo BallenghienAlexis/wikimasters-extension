@@ -45,7 +45,7 @@ export function reverifierAction(
   switch (action.type) {
     // Enchère et défausse viennent de la sélection manuelle du joueur : revérifiées avant l’envoi.
     case 'enchere': {
-      if (estFavoriVerrouille(carte) || estACLasser(carte) || !carte.idsSite?.includes(action.idExemplaire)) return 'passee'
+      if (estFavoriVerrouille(carte) || (estACLasser(carte) && !epuiseeDeThemes(carte)) || !carte.idsSite?.includes(action.idExemplaire)) return 'passee'
       const valeur = carte.valeurMarchande
       if (valeur === null || !(action.prix >= 1 && action.prix < valeur)) return 'passee'
       // Prix cible du joueur : il ne doit pas avoir changé depuis l’aperçu. Sans prix cible, le prix est relu avec la
