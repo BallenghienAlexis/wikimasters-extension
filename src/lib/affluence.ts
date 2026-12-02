@@ -18,6 +18,8 @@ export interface EvenementVente {
    * (même vide) = l’enchère a été suivie en détail ; absent = moment des mises inconnu, valeur répartie sur toute la durée.
    */
   montees?: Array<[number, number, number]>;
+  /** `resultat` seulement (2026-12-02) : titre de la carte, pour la meilleure vente du bilan (120 caractères au plus). */
+  titre?: string;
 }
 
 /** Lecture d’une enchère en cours : `[instant en ms, valeur captée]` (0 sans mise, sinon prix de la mise la plus haute). */
@@ -28,6 +30,8 @@ const DUREE_MAX_MS = 14 * 24 * 3_600_000;
 
 export const VERSION_VENTES = 1;
 export const MAX_EVENEMENTS = 500;
+/** Enchères terminées cumulées (`resultat`) : plus que le journal, pour que le bilan des ventes couvre tout l’historique (Alexis, 2026-12-02). */
+export const MAX_RESULTATS = 5000;
 /** Plus grande date représentable par `Date` (ms) ; au-delà, `getDay()` renvoie NaN. */
 const DATE_MAX = 8.64e15;
 const HEURE_MS = 3_600_000;
@@ -66,12 +70,13 @@ export function validerEvenements(brut: unknown, max: number = MAX_EVENEMENTS): 
 const entierPositif = (v: unknown): v is number => typeof v === 'number' && Number.isSafeInteger(v) && v >= 0 && v <= 1_000_000_000;
 
 /** Détail facultatif d’une enchère terminée (fin, prix, hausses) : une valeur illisible est écartée sans rejeter l’évènement. */
-function validerDetailResultat(o: Record<string, unknown>): Partial<Pick<EvenementVente, 'finLe' | 'depart' | 'final' | 'montees'>> {
+function validerDetailResultat(o: Record<string, unknown>): Partial<Pick<EvenementVente, 'finLe' | 'depart' | 'final' | 'montees' | 'titre'>> {
   const at = o.at as number;
-  const sortie: Partial<Pick<EvenementVente, 'finLe' | 'depart' | 'final' | 'montees'>> = {};
+  const sortie: Partial<Pick<EvenementVente, 'finLe' | 'depart' | 'final' | 'montees' | 'titre'>> = {};
   if (typeof o.finLe === 'number' && Number.isSafeInteger(o.finLe) && o.finLe > at && o.finLe <= DATE_MAX && o.finLe - at <= DUREE_MAX_MS) sortie.finLe = o.finLe;
   if (entierPositif(o.depart)) sortie.depart = o.depart;
   if (entierPositif(o.final)) sortie.final = o.final;
+  if (typeof o.titre === 'string' && o.titre.trim() !== '') sortie.titre = o.titre.trim().slice(0, 120);
   if (sortie.finLe !== undefined && Array.isArray(o.montees)) {
     const fin = sortie.finLe;
     const montees: Array<[number, number, number]> = [];

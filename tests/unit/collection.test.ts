@@ -401,3 +401,16 @@ describe('partagerCartes', () => {
     expect(res.cartes[1]?.quantite).toBe(4);
   });
 });
+
+describe('prixDesCartesPossedees', () => {
+  it('ne garde que les prix des cartes reliées au site avec au moins un exemplaire', async () => {
+    const { prixDesCartesPossedees } = await import('../../src/lib/collection')
+    const prix = { a: 1, b: 2, c: 3, d: 4 }
+    const cartes = [
+      { id: 'a', idsSite: ['x'], quantite: 1 },
+      { id: 'b', idsSite: null, quantite: 1 },
+      { id: 'c', idsSite: ['y'], quantite: 0 },
+    ]
+    expect(prixDesCartesPossedees(cartes, prix)).toEqual({ a: 1 })
+  })
+})

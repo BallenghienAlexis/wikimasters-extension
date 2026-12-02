@@ -9,9 +9,10 @@
  * - `statistiquesVentes` : enchères en cours et bilan des enchères terminées connues (taux de vente, recette, meilleure vente).
  *   L’analyse fine des enchères (durée, prix de départ et de fin, rythme) reste au profil d’affluence.
  */
-import { estFavori, excedent, type Carte } from './collection'
+import { estFavori, estPossedee, excedent, type Carte } from './collection'
 import { RARETES } from './lecteur'
-import { encheresEnCours, issueDe, type SuiviVentes, type VenteTerminee } from './ventes'
+import type { EvenementVente } from './affluence'
+import { encheresEnCours, issueDe, type SuiviVentes } from './ventes'
 
 /* ───────────── Priorités ───────────── */
 
@@ -152,7 +153,8 @@ const mediane = (valeurs: readonly number[]): number | null => {
 }
 
 /** Répartition par rareté (codes du site, du plus rare au plus commun : `RARETES`), rareté inconnue en dernier (`?`). */
-export function statistiquesCollection(cartes: readonly Carte[]): StatistiquesCollection {
+export function statistiquesCollection(toutes: readonly Carte[]): StatistiquesCollection {
+  const cartes = toutes.filter(estPossedee)
   const lignes = new Map<string, LigneRarete>()
   for (const r of RARETES) lignes.set(r, { rarete: r, cartes: 0, exemplaires: 0, valeur: null, partValeur: null })
   let total = 0
@@ -220,13 +222,39 @@ export interface StatistiquesVentes {
   annulees: number
 }
 
-export function statistiquesVentes(suivi: Pick<SuiviVentes, 'releveLe' | 'max' | 'actives' | 'terminees'>, maintenant: number): StatistiquesVentes {
+/** Enchère terminée du bilan : celle du cumul ou celle de l’historique courant du site. */
+interface TermineeBilan {
+  titre: string
+  /** Prix final si vendue, `null` sinon. */
+  prixFinal: number | null
+}
+
+/**
+ * Bilan des ventes sur **toutes** les enchères terminées connues (Alexis, 2026-12-02 : pas seulement les 50 de l’historique
+ * du site) : le cumul `resultatsVentes` (clé : heure de mise en vente) complété par l’historique courant, qui prime pour la
+ * même enchère. Les annulées ne sont pas cumulées : seules celles de l’historique courant sont comptées à part.
+ */
+export function statistiquesVentes(
+  suivi: Pick<SuiviVentes, 'releveLe' | 'max' | 'actives' | 'terminees'>,
+  maintenant: number,
+  cumul: readonly EvenementVente[] = [],
+): StatistiquesVentes {
   const { max } = suivi
   const enCours = encheresEnCours(suivi.actives, maintenant)
   const issues = suivi.terminees.map((v) => ({ v, issue: issueDe(v) }))
-  const comptees = issues.filter((x) => x.issue !== 'annulee')
-  const vendues = comptees.filter((x): x is { v: VenteTerminee & { prixFinal: number }; issue: 'vendue' } => x.issue === 'vendue' && x.v.prixFinal !== null)
-  const meilleure = vendues.reduce<{ titre: string; prixFinal: number } | null>((m, x) => (m === null || x.v.prixFinal > m.prixFinal ? { titre: x.v.titre, prixFinal: x.v.prixFinal } : m), null)
+  const annulees = issues.filter((x) => x.issue === 'annulee').length
+  const debutsCourants = new Set(issues.map((x) => x.v.creeLe))
+  const comptees: TermineeBilan[] = []
+  for (const e of cumul) {
+    if (e.type !== 'resultat' || debutsCourants.has(e.at)) continue
+    comptees.push({ titre: e.titre ?? '', prixFinal: e.final !== undefined && e.final > 0 ? e.final : null })
+  }
+  for (const x of issues) {
+    if (x.issue === 'annulee') continue
+    comptees.push({ titre: x.v.titre, prixFinal: x.issue === 'vendue' && x.v.prixFinal !== null ? x.v.prixFinal : null })
+  }
+  const vendues = comptees.filter((x): x is TermineeBilan & { prixFinal: number } => x.prixFinal !== null)
+  const meilleure = vendues.reduce<{ titre: string; prixFinal: number } | null>((m, x) => (m === null || x.prixFinal > m.prixFinal ? { titre: x.titre, prixFinal: x.prixFinal } : m), null)
   return {
     suiviLu: suivi.releveLe > 0,
     enCours: enCours.length,
@@ -238,9 +266,9 @@ export function statistiquesVentes(suivi: Pick<SuiviVentes, 'releveLe' | 'max' |
     terminees: comptees.length,
     vendues: vendues.length,
     tauxVente: comptees.length === 0 ? null : Math.round((vendues.length * 100) / comptees.length),
-    recette: vendues.reduce((s, x) => s + x.v.prixFinal, 0),
+    recette: vendues.reduce((s, x) => s + x.prixFinal, 0),
     meilleure,
-    annulees: issues.length - comptees.length,
+    annulees,
   }
 }
 

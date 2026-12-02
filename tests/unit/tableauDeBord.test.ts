@@ -13,7 +13,7 @@ const carte = (id: string, extra: Partial<Carte> = {}): Carte => ({
   quantite: 1,
   url: null,
   favori: false,
-  idsSite: null,
+  idsSite: ['ex-1'],
   etiquettesSite: [],
   prixCible: null,
   note: '',
@@ -137,7 +137,21 @@ describe('fraîcheur des prix', () => {
         c: { valeur: 8, releveLe: MAINTENANT - MIN },
       },
     }))
-    expect(t.fraicheurPrix).toEqual({ releves: 3, plusRecent: MAINTENANT - MIN, plusAncien: MAINTENANT - 90 * MIN })
+    // Seul le prix de la carte possédée compte (Alexis, 2026-12-02) : « b » et « c » ne sont pas dans la collection.
+    expect(t.fraicheurPrix).toEqual({ releves: 1, plusRecent: MAINTENANT - 5 * MIN, plusAncien: MAINTENANT - 5 * MIN })
+  })
+
+  it('cartes non possédées (déliées, 0 exemplaire) : ni valeur, ni exemplaires, ni prix comptés', () => {
+    const t = calcul(
+      [
+        carte('a', { valeurMarchande: 10 }),
+        carte('vendue', { valeurMarchande: 500, idsSite: null }),
+        carte('zero', { valeurMarchande: 300, quantite: 0 }),
+      ],
+      contexte({ prix: { a: { valeur: 10, releveLe: MAINTENANT }, vendue: { valeur: 500, releveLe: MAINTENANT }, zero: { valeur: 300, releveLe: MAINTENANT } } }),
+    )
+    expect(t).toMatchObject({ exemplaires: 1, distinctes: 1, valeur: 10 })
+    expect(t.fraicheurPrix.releves).toBe(1)
   })
 
   it('SC-001 : aucun relevé : zéro et null, sans NaN', () => {
