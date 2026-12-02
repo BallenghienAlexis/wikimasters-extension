@@ -11,7 +11,7 @@ import { MAX_ENTITES_GRAPHE, validerGraphe, type GrapheWikidata } from './classe
 import { validerEtatSynchro } from './validerEtatSynchro';
 import { estObjet } from './valider';
 import { fusionnerActiviteJours, validerActiviteJours, type ActiviteJours } from './graphiquesTableauDeBord';
-import { MAX_EVENEMENTS, validerEvenements, type EvenementVente } from './affluence';
+import { MAX_RESULTATS, validerEvenements, type EvenementVente } from './affluence';
 
 /** Partie de l'état de l'ordonnanceur qui voyage : de quoi savoir que la collection a déjà été lue en entier. */
 export type EtatSauvegarde = Pick<EtatOrdonnanceur, 'total' | 'totalUnique' | 'signatureEtiquettes' | 'derniereComplete' | 'prix'>;
@@ -93,7 +93,7 @@ export function lireSynchro(brut: unknown): SynchroSauvegardee | undefined | str
   if (grapheWikidata === null) return 'Le graphe Wikidata de la sauvegarde est invalide.';
   // Facultatifs et tolérants : une partie illisible est ignorée (le graphique se reconstruit), jamais une erreur d'import.
   const activite = brut.activite === undefined ? undefined : validerActiviteJours(brut.activite);
-  const resultatsVentes = brut.resultatsVentes === undefined ? undefined : validerEvenements(brut.resultatsVentes).filter((e) => e.type === 'resultat');
+  const resultatsVentes = brut.resultatsVentes === undefined ? undefined : validerEvenements(brut.resultatsVentes, MAX_RESULTATS).filter((e) => e.type === 'resultat');
   return { derniereSynchro: d, etat, wikipedia, classementIA, themesAppris, grapheWikidata, ...(activite ? { activite } : {}), ...(resultatsVentes ? { resultatsVentes } : {}) };
 }
 
@@ -158,7 +158,7 @@ export function fusionnerSynchro(locale: DonneesSynchro, s: SynchroSauvegardee, 
   };
 }
 
-/** Activité : le plus grand compte par jour et par catégorie ; enchères terminées : union par date de mise en vente (500 au plus, les plus récentes). */
+/** Activité : le plus grand compte par jour et par catégorie ; enchères terminées : union par date de mise en vente (5 000 au plus, les plus récentes). */
 function fusionnerGraphiques(locale: DonneesSynchro, s: SynchroSauvegardee): Pick<DonneesSynchro, 'activite' | 'resultatsVentes'> {
   const sortie: Pick<DonneesSynchro, 'activite' | 'resultatsVentes'> = {};
   if (locale.activite || s.activite) sortie.activite = fusionnerActiviteJours(locale.activite ?? {}, s.activite ?? {});
@@ -170,7 +170,7 @@ function fusionnerGraphiques(locale: DonneesSynchro, s: SynchroSauvegardee): Pic
       const deja = parDate.get(e.at);
       if (deja === undefined || detail(e) >= detail(deja)) parDate.set(e.at, e);
     }
-    sortie.resultatsVentes = [...parDate.values()].sort((a, b) => a.at - b.at).slice(-MAX_EVENEMENTS);
+    sortie.resultatsVentes = [...parDate.values()].sort((a, b) => a.at - b.at).slice(-MAX_RESULTATS);
   }
   return sortie;
 }

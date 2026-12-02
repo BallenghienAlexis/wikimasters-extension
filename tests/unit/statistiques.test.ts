@@ -1,3 +1,4 @@
+import type { EvenementVente } from '../../src/lib/affluence'
 import { describe, expect, it } from 'vitest'
 import type { Carte } from '../../src/lib/collection'
 import { dureeCourte, priorites, statistiquesCollection, statistiquesVentes, type EntreePriorites } from '../../src/lib/statistiques'
@@ -12,7 +13,7 @@ const carte = (id: string, extra: Partial<Carte> = {}): Carte => ({
   quantite: 1,
   url: null,
   favori: false,
-  idsSite: null,
+  idsSite: ['ex-1'],
   etiquettesSite: [],
   prixCible: null,
   note: '',
@@ -167,6 +168,21 @@ describe('statistiquesVentes', () => {
     expect(s).toMatchObject({ terminees: 3, vendues: 2, tauxVente: 67, recette: 45, annulees: 1 })
     expect(s.meilleure).toEqual({ titre: 'v1', prixFinal: 30 })
     expect(s.prochaineFin).toBeNull()
+  })
+
+  it('cumul : les enchères terminées plus anciennes que l’historique du site comptent aussi (Alexis, 2026-12-02)', () => {
+    const cumul: EvenementVente[] = [
+      { type: 'resultat', at: 1, poids: 3, depart: 10, final: 200, titre: 'Ancienne rare' },
+      { type: 'resultat', at: 2, poids: 0, depart: 10 },
+      { type: 'resultat', at: 3, poids: 1, depart: 10, final: 20 },
+    ]
+    // L’enchère « at: 3 » est aussi dans l’historique courant : comptée une seule fois.
+    const s = statistiquesVentes(suivi({ terminees: [terminee('v1', { creeLe: 3, statut: 'vendue', prixFinal: 20 })] }), MAINTENANT, cumul)
+    expect(s).toMatchObject({ terminees: 3, vendues: 2, tauxVente: 67, recette: 220 })
+    expect(s.meilleure).toEqual({ titre: 'Ancienne rare', prixFinal: 200 })
+    // Plus de 50 enchères cumulées : aucune limite.
+    const beaucoup: EvenementVente[] = Array.from({ length: 120 }, (_, i) => ({ type: 'resultat', at: 100 + i, poids: 1, depart: 5, final: 6 }))
+    expect(statistiquesVentes(suivi(), MAINTENANT, beaucoup)).toMatchObject({ terminees: 120, vendues: 120, recette: 720 })
   })
 
   it('maximum du site inconnu : places libres inconnues, jamais « toutes prises »', () => {

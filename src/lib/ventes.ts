@@ -106,7 +106,7 @@ export interface SuiviVentes {
  */
 export function resultatDeVente(v: VenteTerminee, trajectoire?: readonly PointPrix[]): EvenementVente {
   const vendue = issueDe(v) === 'vendue'
-  const e: EvenementVente = { type: 'resultat', at: v.creeLe, poids: poidsResultat({ ...v, vendue }), depart: v.prixDepart }
+  const e: EvenementVente = { type: 'resultat', at: v.creeLe, poids: poidsResultat({ ...v, vendue }), depart: v.prixDepart, ...(v.titre !== '' ? { titre: v.titre.slice(0, 120) } : {}) }
   if (vendue && v.prixFinal !== null && v.prixFinal > 0) e.final = v.prixFinal
   if (v.finLe > v.creeLe) {
     e.finLe = v.finLe

@@ -169,6 +169,19 @@ function analyserCartes(brut: Record<string, unknown>): CarteLue[] | string {
 
 // v1 → v4 et v2 → v4 : chaque carte garde ses champs et reçoit `idsSite: null` (v1) et `etiquettesSite: []`. Une v3 ou v4 (ou un contenu inconnu) passe telle quelle ;
 // `statut` et `decidePar` d’une ancienne version sont ignorés par `analyserCarte`.
+/**
+ * Carte actuellement en possession du joueur (Alexis, 2026-12-02) : reliée au site et au moins un exemplaire. Une carte
+ * gardée pour une édition locale mais absente du site (`idsSite` nul) ou à 0 exemplaire n’entre dans aucun total.
+ */
+export const estPossedee = (c: Pick<Carte, 'idsSite' | 'quantite'>): boolean => c.idsSite !== null && c.idsSite.length > 0 && c.quantite > 0;
+
+/** Relevés de prix des seules cartes possédées : ceux des cartes vendues, défaussées ou absentes restent en stockage mais ne comptent pas. */
+export function prixDesCartesPossedees<P>(cartes: readonly Pick<Carte, 'id' | 'idsSite' | 'quantite'>[], prix: Readonly<Record<string, P>>): Record<string, P> {
+  const sortie: Record<string, P> = {};
+  for (const c of cartes) if (estPossedee(c) && Object.hasOwn(prix, c.id)) sortie[c.id] = prix[c.id]!;
+  return sortie;
+}
+
 export function migrerCollection(brut: unknown): Collection {
   if (estObjet(brut) && (brut.version === 1 || brut.version === 2) && Array.isArray(brut.cartes)) {
     const defauts = brut.version === 1 ? { idsSite: null, etiquettesSite: [] } : { etiquettesSite: [] };
