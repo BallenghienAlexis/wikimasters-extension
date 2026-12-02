@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { Carte } from '../../src/lib/collection';
 import {
-  ajouterAuCache, cacheIAVide, cartesAClasser, corpsRequete, decouperEnLotsIA, estimerCout, exporterCartesAClasser, exporterEnFichiers, lireImportThemes, PROMPT_EXPORT, IDS_CATALOGUE_IA, lireReponseIA, PROMPT_SYSTEME, TAILLE_LOT_IA, themesIAParTitre, validerCacheIA,
+  appliquerImport, marquerExportes, ajouterAuCache, cacheIAVide, cartesAClasser, corpsRequete, decouperEnLotsIA, estimerCout, exporterCartesAClasser, exporterEnFichiers, lireImportThemes, PROMPT_EXPORT, IDS_CATALOGUE_IA, lireReponseIA, PROMPT_SYSTEME, TAILLE_LOT_IA, themesIAParTitre, validerCacheIA,
 } from '../../src/lib/classificationIA';
 import { definirThemesIA, sansThemeLocal, themesDeCarte, themesPrincipaux, versionThemes } from '../../src/lib/themes';
 import { classerCartes, type TransportIA } from '../../src/app/classerIA';
@@ -219,8 +219,8 @@ describe('export / import sans clé', () => {
     const r = lireImportThemes('{"Honda CB 900":["moto"],"Morcilla":["gastronomie","gastronomie"],"Zzz":[],"Inconnue":["moto"],"__proto__":["moto"]}', connus);
     expect(r.type).toBe('ok');
     if (r.type !== 'ok') return;
-    expect([...r.resultats.entries()]).toEqual([['Honda CB 900', ['moto']], ['Morcilla', ['gastronomie']]]);
-    expect(r.ignores).toBe(3);
+    expect([...r.resultats.entries()]).toEqual([['Honda CB 900', ['moto']], ['Morcilla', ['gastronomie']], ['Zzz', []]]);
+    expect(r.ignores).toBe(2);
   });
   it('compte un lot tronqué comme ignoré sans perdre le lot valide', () => {
     const r = lireImportThemes('{"A":["moto"]}\n{"B":["jazz"', new Set(['A', 'B']));
@@ -280,5 +280,38 @@ describe('export / import sans clé', () => {
     expect(PROMPT_EXPORT).not.toContain('liste vide pour cette carte');
     for (const id of IDS_CATALOGUE_IA) expect(doc).toContain(`${id} : `);
     expect(doc).toContain('Exporter les cartes sans thème');
+  });
+});
+
+describe('cartes sans thème : « passé par l’IA » (2026-12-02)', () => {
+  const titres = ['A', 'B', 'C', 'D'];
+  it('une liste vide explicite note la carte comme passée par l’IA, même sans export noté (anciens exports)', () => {
+    const lu = lireImportThemes('{"A":["moto"],"B":[],"C":[],"D":[]}', new Set(titres));
+    expect(lu.type).toBe('ok');
+    if (lu.type !== 'ok') return;
+    expect(lu.tronque).toBe(false);
+    const c = appliquerImport(cacheIAVide(), lu.resultats, lu.tronque);
+    expect(Object.keys(c.entrees).sort()).toEqual(titres);
+    expect(c.entrees['B']).toEqual([]);
+  });
+  it('une réponse qui ne contient que des listes vides est valide', () => {
+    expect(lireImportThemes('{"A":[],"B":[]}', new Set(titres)).type).toBe('ok');
+  });
+  it('une carte omise d’un export non noté n’est pas notée', () => {
+    const lu = lireImportThemes('{"A":["moto"]}', new Set(titres));
+    if (lu.type !== 'ok') throw new Error('attendu');
+    expect(Object.keys(appliquerImport(cacheIAVide(), lu.resultats, lu.tronque).entrees)).toEqual(['A']);
+  });
+  it('un titre réexporté passe au nouveau fichier : un ancien lot réparti sur deux fichiers, un seul répondu, ne note rien dans l’autre', () => {
+    const k = Array.from({ length: 150 }, (_, i) => `K${i}`);
+    const l = Array.from({ length: 150 }, (_, i) => `L${i}`);
+    const m1 = marquerExportes(cacheIAVide(), [{ nom: 'a', contenu: '{}', titres: k }, { nom: 'b', contenu: '{}', titres: l }], 'm1');
+    const partiel = appliquerImport(m1, new Map([...k.slice(0, 80), ...l.slice(0, 10)].map((t) => [t, ['moto']] as [string, string[]])), true);
+    const neufs = Array.from({ length: 75 }, (_, i) => `N${i}`);
+    const restants = l.slice(10);
+    const m2 = marquerExportes(partiel, [{ nom: 'c', contenu: '{}', titres: [...neufs, ...restants].slice(0, 150) }, { nom: 'd', contenu: '{}', titres: [...neufs, ...restants].slice(150) }], 'm2');
+    const reponse1 = new Map([...neufs, ...restants.slice(0, 75)].map((t) => [t, ['moto']] as [string, string[]]));
+    const final = appliquerImport(m2, reponse1, false);
+    for (const t of restants.slice(75)) expect(Object.hasOwn(final.entrees, t)).toBe(false);
   });
 });
