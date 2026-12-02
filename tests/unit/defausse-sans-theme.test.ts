@@ -11,8 +11,9 @@ import { preferencesParDefaut } from '../../src/lib/tri'
 import { cacheVide, ajouterEntree, titresLusParWikipedia } from '../../src/lib/wikipedia'
 
 const TOUS: TypesDisponibles = new Set<TypeAction>(TYPES_ACTION)
+// `resume: ''` : le résumé du site a été demandé (le site n'en a pas), étape exigée avant toute carte épuisée (2026-12-02).
 const carte = (id: string, extra: Partial<Carte> = {}): Carte => ({
-  id, titre: 'Zqxv Wplk', description: '', rarete: 'commune', quantite: 1, url: null, favori: false,
+  id, titre: 'Zqxv Wplk', description: '', resume: '', rarete: 'commune', quantite: 1, url: null, favori: false,
   idsSite: [`ex-${id}-1`], etiquettesSite: [], prixCible: null, note: '', ami: null, valeurMarchande: 2, ...extra,
 })
 const prefs = preferencesParDefaut()
@@ -53,6 +54,20 @@ describe('carte épuisée : toutes les étapes de thèmes faites (2026-12-02)', 
     expect(epuiseeDeThemes(carte('a'))).toBe(false)
     const v = verdictCarte(carte('a'), prefs, sans)
     expect(v).toMatchObject({ action: 'garder', code: 'a-classer' })
+  })
+
+  it('tant que le résumé du site n’a pas été demandé, la carte n’est jamais épuisée', () => {
+    epuiser()
+    const jamaisLue = carte('a')
+    delete jamaisLue.resume
+    expect(epuiseeDeThemes(jamaisLue)).toBe(false)
+    expect(verdictCarte(jamaisLue, prefs, sans)).toMatchObject({ action: 'garder', code: 'a-classer' })
+    expect(epuiseeDeThemes(carte('a'))).toBe(true)
+  })
+
+  it('un résumé du site qui donne un thème empêche la défausse', () => {
+    epuiser()
+    expect(epuiseeDeThemes(carte('a', { resume: 'Zqxv Wplk est un groupe français de metalcore.' }))).toBe(false)
   })
 
   it('après Wikipédia et l’IA, sans thème : défausse proposée sous le plafond', () => {

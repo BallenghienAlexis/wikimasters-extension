@@ -18,6 +18,9 @@ export interface Carte {
   titre: string;
   rarete: string | null;
   description: string;
+  // Résumé de la carte lu sur le site (`cards.summary`, 2026-12-02), 1 500 caractères au plus. Il ne sert qu'en **repli** pour les thèmes
+  // (aucun thème sans lui) et à l'export IA. Absent = jamais lu ; '' = lu, le site n'a pas de résumé utile.
+  resume?: string;
   quantite: number;
   url: string | null;
   // Visuel de la carte (https), relu à chaque synchro du site ; absent = pas d’image connue. Jamais dans la sauvegarde.
@@ -93,7 +96,7 @@ function analyserCarte(brut: unknown, rang: number): CarteLue | string {
   const position = `Carte n° ${rang + 1}`;
   if (!estObjet(brut)) return `${position} : format invalide.`;
 
-  const { id, titre, rarete, description, quantite, url, favori, prixCible, note, ami, valeurMarchande, idsSite, etiquettesSite, choixFavori, themesChoisis, image } = brut;
+  const { id, titre, rarete, description, resume, quantite, url, favori, prixCible, note, ami, valeurMarchande, idsSite, etiquettesSite, choixFavori, themesChoisis, image } = brut;
   if (typeof id !== 'string' || id.trim() === '') return `${position} : identifiant manquant.`;
   if (typeof titre !== 'string' || titre.trim() === '') return `${position} : titre manquant.`;
   if (titre.length > MAX_TITRE) return `${position} : titre trop long.`;
@@ -146,6 +149,8 @@ function analyserCarte(brut: unknown, rang: number): CarteLue | string {
   if (prixCible !== undefined) carte.prixCible = prixCible as number | null;
   if (note !== undefined) carte.note = note as string;
   if (description !== undefined) carte.description = description as string;
+  // Un résumé stocké illisible est ignoré (il sera relu) au lieu de rendre la collection illisible.
+  if (typeof resume === 'string' && resume.length <= MAX_NOTE) carte.resume = resume;
   if (ami !== undefined) carte.ami = ami as string | null;
   if (valeurMarchande !== undefined) carte.valeurMarchande = valeurMarchande as number | null;
   return { carte, idsSite: ids, etiquettesSite: etiquettes };
@@ -210,16 +215,24 @@ export function analyserStockage(brut: unknown): ResultatStockage {
   };
 }
 
-const sansPoints = (texte: string): string => texte.replace(/\s*(…|\.{3})\s*$/, '').trim();
-
-/** Le site charge la description en deux temps (courte, puis complète) : une lecture vide ou tronquée n'efface pas la complète. */
+/**
+ * Description gardée quand deux sources se rencontrent (sauvegarde, fichier d'un autre PC, ancienne lecture de page) : une
+ * description vide n'efface jamais l'autre, et la **plus longue l'emporte**. Le site chargeait la description en deux temps
+ * (courte, puis complète), et l'extension complète le descripteur court (`category`) par le résumé de la carte (2026-12-02) :
+ * la plus longue est toujours la plus complète. La règle est symétrique, donc deux PC convergent sans basculer d'une version
+ * à l'autre à chaque fusion.
+ */
 export function meilleureDescription(actuelle: string, lue: string | undefined): string {
-  if (lue === undefined) return actuelle;
-  if (lue === '') return actuelle;
+  if (lue === undefined || lue === '') return actuelle;
   if (actuelle === '') return lue;
-  const debut = sansPoints(lue);
-  if (actuelle.length > lue.length && actuelle.startsWith(debut)) return actuelle;
-  return lue;
+  return lue.length > actuelle.length ? lue : actuelle;
+}
+
+/** Résumé gardé quand deux sources se rencontrent : le plus long ; `''` (lu, sans résumé) l'emporte sur l'absence (jamais lu). */
+export function meilleurResume(actuel: string | undefined, lu: string | undefined): string | undefined {
+  if (actuel === undefined) return lu;
+  if (lu === undefined) return actuel;
+  return lu.length > actuel.length ? lu : actuel;
 }
 
 // Les données du jeu viennent de la lecture du site ; l'édition locale existante est gardée
@@ -243,6 +256,7 @@ export function fusionnerCartesLues(collection: Collection, lues: CarteLueSite[]
       note: existante?.note ?? '',
       ...lue,
       description: meilleureDescription(existante?.description ?? '', lue.description),
+      ...(meilleurResume(existante?.resume, lue.resume) === undefined ? {} : { resume: meilleurResume(existante?.resume, lue.resume) }),
       // Une lecture du site ne connaît pas l'URL : elle n'efface pas celle déjà connue.
       url: lue.url ?? existante?.url ?? null,
       ...(lue.image ?? existante?.image ? { image: lue.image ?? existante?.image } : {}),

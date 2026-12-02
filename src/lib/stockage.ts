@@ -20,7 +20,7 @@ import { AMIS_INITIAUX, VERSION_AMIS_INITIAUX } from '../config/amis';
 import { ajouterEvenement, MAX_RESULTATS, validerEvenements, VERSION_VENTES, type EvenementVente, type PointPrix } from './affluence';
 import { fusionnerAmisInitiaux, lirePreferences, preferencesParDefaut, type Preferences } from './tri';
 import { estObjet } from './valider';
-import { validerMarquesResumes, type MarquesResumes } from './resumesSite';
+import { validerEtatResumes, validerMarquesResumes, type EtatResumes, type MarquesResumes } from './resumesSite';
 import { ajouterMesures, validerMesures, type CategorieDuree, type MesuresDurees } from './durees';
 import type { EtatVerrouRequete } from './verrouRequete';
 import { CLES_GARDEES, collectionReduite, preferencesGardees } from './reinitialisation';
@@ -146,14 +146,22 @@ export function ecouterDureesMesurees(rappel: () => void): () => void {
   return () => chrome.storage.onChanged.removeListener(ecouteur);
 }
 
-/** Marques de lecture des résumés du site (identifiant local → date) ; absentes ou illisibles : aucune (elles se reconstruisent). */
-export async function chargerMarquesResumes(): Promise<MarquesResumes> {
+/** État de la lecture de fond des résumés (marques et pause demandée par le site) ; absent ou illisible : vide (il se reconstruit). */
+export async function chargerEtatResumes(): Promise<EtatResumes> {
   const contenu = await chrome.storage.local.get(CLE_RESUMES_SITE);
-  return validerMarquesResumes(contenu[CLE_RESUMES_SITE]);
+  return validerEtatResumes(contenu[CLE_RESUMES_SITE]);
 }
 
+/** Réécrit les marques de lecture des résumés en gardant la pause en cours. */
 export async function enregistrerMarquesResumes(marques: MarquesResumes): Promise<void> {
-  await chrome.storage.local.set({ [CLE_RESUMES_SITE]: validerMarquesResumes(marques) });
+  const etat = await chargerEtatResumes();
+  await chrome.storage.local.set({ [CLE_RESUMES_SITE]: { ...etat, marques: validerMarquesResumes(marques) } });
+}
+
+/** Note la pause demandée par le site (401, 429) pour toutes les pages de gestion, en gardant les marques. */
+export async function enregistrerPauseResumes(pauseJusqua: number): Promise<void> {
+  const etat = await chargerEtatResumes();
+  await chrome.storage.local.set({ [CLE_RESUMES_SITE]: validerEtatResumes({ ...etat, pauseJusqua }) });
 }
 
 /** Étiquettes du compte lues sur le site (identifiant, nom, nombre de cartes) ; illisible ou absent : `null`. */

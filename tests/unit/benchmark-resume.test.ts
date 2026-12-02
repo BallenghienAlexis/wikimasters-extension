@@ -1,14 +1,15 @@
-// Mesure du 2026-12-02 (Alexis : comparer le système sans résumé, le résumé dans le process global, le résumé seulement en recherche
-// approfondie) sur les 277 cartes réelles du banc. La description du site (courte) sert de substitut au résumé, plus long : l'apport
-// du résumé est donc au moins celui mesuré ici. Production = déduction locale (règles), sans Wikipédia ni Wikidata (non rejouables hors ligne).
+// Mesure du 2026-12-02 sur les 277 cartes réelles du banc, déduction locale seule (règles, sans Wikipédia ni Wikidata, non
+// rejouables hors ligne). La « description » du banc est le descripteur court relevé sur les pages du site (« handballeuse
+// norvégienne »), du même format que `card.category` (« pilote automobile turc »), que la synchro range maintenant dans
+// `description` : ce banc mesure donc l'apport de la **catégorie**, pas celui du résumé. Le résumé est mesuré avec de vrais textes par `benchmark-resume-reel.test.ts` (opt-in, textes non versionnés).
 import { describe, expect, it } from 'vitest'
 import { evaluer } from '../benchmark-themes/scoring'
 import { themesPrincipaux } from '../../src/lib/themes'
 
 const OPTIONS = { source: 'reelle', fiabiliteMin: 'moyenne' } as const
 
-describe('banc : apport du résumé du site', () => {
-  it('A (titre seul) < C (résumé en repli) ≤ B (résumé dans le process global) en rappel, sans perte de précision notable', async () => {
+describe('banc : apport de la catégorie du site (`card.category`)', () => {
+  it('A (titre seul) < C (catégorie en repli) ≤ B (catégorie dans le process global) en rappel, sans perte de précision', async () => {
     const A = await evaluer(async ({ titre }) => themesPrincipaux({ titre, description: '' }), OPTIONS)
     const B = await evaluer(async ({ titre, description }) => themesPrincipaux({ titre, description }), OPTIONS)
     const C = await evaluer(async ({ titre, description }) => {

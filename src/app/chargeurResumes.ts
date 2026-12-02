@@ -1,9 +1,10 @@
 // Lecture de fond des résumés du site (Alexis, 2026-12-02), exécutant testable : une carte à la fois, jamais bloquant.
 // Chaque requête est un `GET /rest/v1/cards?select=summary&id=eq.<card_id>` émis par le content script (`reseau.ts` : jeton lu en
 // mémoire dans ce seul module, jamais stocké ni journalisé), sous le verrou de requête partagé (une requête en vol, 0,2 s plus
-// gigue entre deux débuts). Une carte n'est lue qu'une fois (marque durable, `resumesSite`) ; le texte va dans `description`.
+// gigue entre deux débuts). Une carte n'est lue qu'une fois : le texte va dans son champ `resume` (`''` si le site n'en a pas) ;
+// une marque durable (`resumesSite`) ne sert qu'à redemander, après 30 jours, un résumé absent ou trop court.
 import type { Action, ResultatAction } from '../lib/actions';
-import { type CarteAResumer, type MarquesResumes } from '../lib/resumesSite';
+import { SEUIL_DESCRIPTION_COURTE, longueurResume, type CarteAResumer, type MarquesResumes } from '../lib/resumesSite';
 
 /** Pause après un 401 ou un 429 (comme toute lecture de l'extension). */
 export const PAUSE_RESUMES_MS = 30 * 60_000;
@@ -12,7 +13,12 @@ export const PAUSE_RESUMES_COURTE_MS = 10 * 60_000;
 /** Échecs ordinaires de suite (réseau, réponse illisible) avant d'arrêter la passe. */
 export const MAX_ECHECS_RESUMES = 3;
 /** Les résumés lus sont écrits dans la collection par paquets (une seule écriture pour tout un paquet). */
-export const TAILLE_PAQUET_RESUMES = 25;
+export const TAILLE_PAQUET_RESUMES = 10;
+/**
+ * Cartes lues au plus par passe : la lecture rend ensuite la main jusqu'au contrôle suivant (60 s), comme l'étape Prix
+ * (100 prix par passage) ; elle ne garde jamais l'accès au site d'un seul tenant.
+ */
+export const MAX_RESUMES_PAR_PASSE = 100;
 
 export interface DependancesResumes {
   transport: (ordre: Action) => Promise<ResultatAction>;
@@ -24,7 +30,7 @@ export interface DependancesResumes {
   /** Marques de lecture : lues au départ, réécrites après chaque paquet. */
   chargerMarques: () => Promise<MarquesResumes>;
   enregistrerMarques: (marques: MarquesResumes) => Promise<void>;
-  /** Écrit un paquet de résumés dans `description` (relecture de la collection à jour, jamais d'écrasement d'une description plus complète). */
+  /** Écrit un paquet de résumés dans le champ `resume` des cartes (relecture de la collection à jour, le plus long gardé). */
   appliquer: (resumes: Record<string, string>) => Promise<void>;
   arretDemande?: () => boolean;
   /** Progression annoncée à l'interface (restantes). */
@@ -33,7 +39,8 @@ export interface DependancesResumes {
 
 export type IssueResumes =
   | { issue: 'terminee'; lues: number }
-  | { issue: 'interrompue'; lues: number; reprendreApres: number | null; cause: string };
+  /** `pauseSite` : pause demandée par le site (401, 429), à partager avec les autres pages de gestion. */
+  | { issue: 'interrompue'; lues: number; reprendreApres: number | null; cause: string; pauseSite: boolean };
 
 /**
  * Lit les résumés de `cartes`, dans l'ordre. Arrêts : 401, 429 (pause de 30 min), 403 (suspendue jusqu'au rechargement,
@@ -47,6 +54,7 @@ export async function lireResumes(cartes: readonly CarteAResumer[], deps: Depend
   let echecs = 0;
   let restantes = cartes.length;
   deps.progression?.(restantes);
+  const aLire = cartes.slice(0, MAX_RESUMES_PAR_PASSE);
 
   const vider = async (): Promise<void> => {
     // Écriture refusée : les cartes du paquet ne sont pas marquées, elles seront relues à la passe suivante.
@@ -54,12 +62,12 @@ export async function lireResumes(cartes: readonly CarteAResumer[], deps: Depend
     paquet = {};
     await deps.enregistrerMarques(marques).catch(() => undefined);
   };
-  const finir = async (cause: string, reprendreApres: number | null): Promise<IssueResumes> => {
+  const finir = async (cause: string, reprendreApres: number | null, pauseSite = false): Promise<IssueResumes> => {
     await vider();
-    return { issue: 'interrompue', lues, reprendreApres, cause };
+    return { issue: 'interrompue', lues, reprendreApres, cause, pauseSite };
   };
 
-  for (const carte of cartes) {
+  for (const carte of aLire) {
     if (deps.arretDemande?.() === true) return finir('arrêt demandé', deps.now() + PAUSE_RESUMES_COURTE_MS);
     if (!(await deps.peutLire().catch(() => false))) return finir('une autre opération a la main', deps.now() + PAUSE_RESUMES_COURTE_MS);
 
@@ -71,11 +79,12 @@ export async function lireResumes(cartes: readonly CarteAResumer[], deps: Depend
     }
     if (r !== null && r.classe === 'reussie' && r.resume !== undefined) {
       echecs = 0;
-      marques[carte.id] = deps.now();
-      if (r.resume.trim() !== '') {
-        paquet[carte.id] = r.resume;
-        lues++;
-      }
+      // Marque seulement l'absence de résumé utile (redemandé après 30 jours) ; un résumé long se reconnaît à la carte.
+      if (longueurResume(r.resume) < SEUIL_DESCRIPTION_COURTE) marques[carte.id] = deps.now();
+      else delete marques[carte.id];
+      // Même vide, le résultat est écrit (`resume: ''`) : la carte est notée « lue », condition d'une défausse « sans thème ».
+      paquet[carte.id] = r.resume;
+      if (r.resume.trim() !== '') lues++;
       restantes--;
       deps.progression?.(restantes);
       if (Object.keys(paquet).length >= TAILLE_PAQUET_RESUMES) await vider();
@@ -83,7 +92,7 @@ export async function lireResumes(cartes: readonly CarteAResumer[], deps: Depend
     }
     // Arrêts : mêmes codes que toute lecture de l'extension ; l'anti-bot est signalé par `cause` et jamais contourné.
     const code = r?.codeHttp ?? null;
-    if (code === 401 || code === 429) return finir(`le site a répondu ${code}`, deps.now() + PAUSE_RESUMES_MS);
+    if (code === 401 || code === 429) return finir(`le site a répondu ${code}`, deps.now() + PAUSE_RESUMES_MS, true);
     if (code === 403) return finir('le site a répondu 403', null);
     if (r !== null && r.classe === 'arret') return finir('session absente', deps.now() + PAUSE_RESUMES_COURTE_MS);
     echecs++;

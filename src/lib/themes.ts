@@ -5,6 +5,7 @@ import { normaliser, type Carte } from './collection';
 import { definirThemesAutorises, MAX_THEMES_CHOISIS } from './themesChoisis';
 import { definition, genreDe, type Genre } from './sens';
 import type { ThemeAppris } from './themesAppris';
+import { descriptionDepuisResume } from './resumesSite';
 
 export const THEME_AUTRES = 'autres';
 
@@ -265,7 +266,7 @@ export const IDS_THEMES_CHOISISSABLES: string[] = IDS_THEMES.filter((id) => id !
 definirThemesAutorises(IDS_THEMES_CHOISISSABLES);
 
 /** Carte lue pour ses thèmes : les thèmes choisis à la main (facultatifs) priment sur toute déduction. */
-export type CarteThemes = Pick<Carte, 'titre' | 'description'> & { themesChoisis?: readonly string[] | null };
+export type CarteThemes = Pick<Carte, 'titre' | 'description'> & { themesChoisis?: readonly string[] | null; resume?: string };
 
 const choisis = (carte: CarteThemes): readonly string[] | null => (carte.themesChoisis && carte.themesChoisis.length > 0 ? carte.themesChoisis : null);
 
@@ -411,7 +412,7 @@ export function themesDeCarte(carte: CarteThemes): string[] {
     for (const parent of PARENTS.get(id) ?? []) themes.add(parent);
   }
   // Thèmes fiables lus par le sens (définition, classes Wikidata) : ce sont ceux des étiquettes, ils ne doivent jamais laisser la carte en « autres ».
-  const locaux = themesPrincipauxLocaux(carte);
+  const locaux = themesLocauxAvecResume(carte);
   if (themes.size === 0) {
     for (const id of locaux) {
       themes.add(id);
@@ -511,13 +512,17 @@ export function definirTitresLusWikipedia(titres: ReadonlySet<string>): void {
   versionSurcouches++;
 }
 
+/** Vrai si la lecture Wikipédia/Wikidata du titre est à jour dans le cache (aucune relecture due). */
+export const titreLuParWikipedia = (titre: string): boolean => titresLusWikipedia.has(titre);
+
 /**
  * Carte « épuisée » (Alexis, 2026-12-02) : elle a traversé toutes les étapes d’attribution des thèmes (mots-clés, Wikipédia, Wikidata
- * à jour, puis IA, dont l’export manuel) et n’a toujours aucun thème fiable. Une carte pas encore lue sur Wikipédia ou pas encore passée
- * par l’IA n’est jamais épuisée. C’est la seule condition qui lève l’exclusion « à classer » pour la défausse.
+ * à jour, résumé du site, puis IA, dont l’export manuel) et n’a toujours aucun thème fiable. Une carte pas encore lue sur Wikipédia,
+ * dont le résumé du site n’a pas encore été demandé (`resume` absent), ou pas encore passée par l’IA n’est jamais épuisée. C’est la
+ * seule condition qui lève l’exclusion « à classer » pour la défausse.
  */
 export function epuiseeDeThemes(carte: CarteThemes): boolean {
-  return titresPassesIA.has(carte.titre) && titresLusWikipedia.has(carte.titre) && themesPrincipaux(carte).length === 0;
+  return carte.resume !== undefined && titresPassesIA.has(carte.titre) && titresLusWikipedia.has(carte.titre) && themesPrincipaux(carte).length === 0;
 }
 
 // Thèmes appris (voir themesAppris.ts) : catégories Wikipédia normalisées de chaque carte, et thème que reçoit chaque catégorie apprise.
@@ -585,7 +590,7 @@ export function definirThemesAppris(themes: readonly ThemeAppris[]): void {
 /** La carte n’a aucun thème par les moyens locaux (mots-clés, Wikipédia, Wikidata), sans la surcouche IA. */
 export function sansThemeLocal(carte: CarteThemes): boolean {
   if (choisis(carte)) return false;
-  return themesPrincipauxLocaux(carte).length === 0;
+  return themesLocauxAvecResume(carte).length === 0;
 }
 
 // Thèmes « physiques » (animal, véhicule, astre, lieu naturel, science) : une personne, une œuvre ou une organisation ne les reçoit
@@ -609,8 +614,20 @@ const GENRES_HUMAINS: ReadonlySet<Genre> = new Set(['personne', 'oeuvre', 'organ
 export function themesPrincipaux(carte: CarteThemes): string[] {
   const manuels = choisis(carte);
   if (manuels) return manuels.slice(0, MAX_THEMES_CHOISIS);
-  const locaux = themesPrincipauxLocaux(carte);
+  const locaux = themesLocauxAvecResume(carte);
   return locaux.length > 0 ? locaux : (themesIA.get(carte.titre) ?? []).slice(0, MAX_THEMES_PAR_CARTE);
+}
+
+/**
+ * Résumé du site en **repli** (Alexis, 2026-12-02, option « résumé lors de la recherche approfondie », retenue par la mesure :
+ * `specs/poc-themes/rapport-resume-2026-12-02.md`) : il n'est lu que si le titre, la description (descripteur `category` du site),
+ * Wikipédia et Wikidata ne donnent aucun thème. Dans le process global, ses phrases secondaires ajoutaient de faux thèmes à des
+ * cartes déjà bien classées ; en repli, il classe les cartes restées sans thème sans toucher aux autres.
+ */
+function themesLocauxAvecResume(carte: CarteThemes): string[] {
+  const base = themesPrincipauxLocaux(carte);
+  if (base.length > 0 || carte.resume === undefined || carte.resume.trim() === '') return base;
+  return themesPrincipauxLocaux({ titre: carte.titre, description: descriptionDepuisResume(carte.resume, carte.description) || carte.description });
 }
 
 function themesPrincipauxLocaux(carte: Pick<Carte, 'titre' | 'description'>): string[] {

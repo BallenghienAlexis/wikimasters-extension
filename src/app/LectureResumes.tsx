@@ -3,21 +3,22 @@ import type { Carte } from '../lib/collection';
 import { INTERVALLE_MS } from '../lib/file';
 import { gigueAleatoire } from '../lib/gigue';
 import { appliquerResumes, cartesAResumer } from '../lib/resumesSite';
-import { sansThemeLocal } from '../lib/themes';
+import { sansThemeLocal, titreLuParWikipedia } from '../lib/themes';
 import { creerVerrouRequete } from '../lib/verrouRequete';
 import {
   chargerBailSynchro,
   chargerCollection,
+  chargerEtatResumes,
   chargerEtatSynchro,
   chargerSyncAuto,
-  chargerMarquesResumes,
   chargerVerrouRequete,
   demarragePermet,
   enregistrerCollection,
   enregistrerMarquesResumes,
+  enregistrerPauseResumes,
   enregistrerVerrouRequete,
 } from '../lib/stockage';
-import { lireResumes } from './chargeurResumes';
+import { PAUSE_RESUMES_MS, lireResumes } from './chargeurResumes';
 import { contexteExecution } from './pilotageLots';
 
 interface Props {
@@ -27,10 +28,22 @@ interface Props {
 
 /** Contrôle de reprise : toutes les 60 s, la lecture se relance si rien ne l'en empêche. */
 const CONTROLE_MS = 60_000;
+/** Verrou du navigateur commun à toutes les pages de l'extension : une seule page de gestion lit les résumés à la fois. */
+const NOM_VERROU_RESUMES = 'wm-lecture-resumes';
 
 // État de module : survit au démontage du composant. `null` = suspendue jusqu'au rechargement de la page (403).
+// La pause demandée par le site (401, 429) est, elle, écrite dans le stockage (`resumesSite`) pour toutes les pages.
 let reprendreApres: number | null = 0;
 let enCours = false;
+
+/** Exécute `corps` seulement si aucune autre page ne tient le verrou ; sans `navigator.locks`, rien n'est lu. */
+async function sousVerrouExclusif(corps: () => Promise<void>): Promise<void> {
+  const verrous = typeof navigator !== 'undefined' ? navigator.locks : undefined;
+  if (verrous === undefined) return;
+  await verrous.request(NOM_VERROU_RESUMES, { ifAvailable: true }, async (tenu) => {
+    if (tenu !== null) await corps();
+  });
+}
 
 const verrou = creerVerrouRequete({
   now: () => Date.now(),
@@ -44,8 +57,8 @@ const verrou = creerVerrouRequete({
 
 /**
  * Lecture de fond des résumés du site (Alexis, 2026-12-02 : « une attribution des tags plus précise ») : une fois par carte,
- * après les autres opérations (jamais pendant une synchro, un lot ou le démarrage), les cartes **sans thème fiable d'abord**.
- * Le résumé (introduction de l'article) est rangé dans `description`. Mêmes arrêts que toute lecture : 401 et 429 (pause de
+ * après les autres opérations (jamais pendant une synchro, un lot ou le démarrage), et **seulement pour les cartes restées sans
+ * thème fiable** après Wikipédia. Le résumé (introduction de l'article) est rangé dans `resume`, utilisé en repli par les thèmes. Mêmes arrêts que toute lecture : 401 et 429 (pause de
  * 30 min), 403 (suspendue jusqu'au rechargement), anti-bot jamais contourné. Aucune requête sans onglet WikiMasters ouvert.
  */
 const LectureResumes: React.FC<Props> = ({ cartes, prete }) => {
@@ -61,6 +74,9 @@ const LectureResumes: React.FC<Props> = ({ cartes, prete }) => {
 
     const peutLire = async (): Promise<boolean> => {
       if (reprendreApres === null || Date.now() < reprendreApres) return false;
+      // Pause du site notée par n'importe quelle page (bornée : une valeur abîmée ne bloque jamais plus de 30 min).
+      const { pauseJusqua } = await chargerEtatResumes().catch(() => ({ pauseJusqua: 0 }));
+      if (Date.now() < Math.min(pauseJusqua, Date.now() + PAUSE_RESUMES_MS)) return false;
       // Interrupteur de la synchronisation automatique : coupé, aucune requête (comme toute lecture de fond vers le site).
       if (!(await chargerSyncAuto().catch(() => false))) return false;
       const ctx = contexteExecution();
@@ -74,23 +90,32 @@ const LectureResumes: React.FC<Props> = ({ cartes, prete }) => {
 
     const passe = async (): Promise<void> => {
       if (enCours || !(await peutLire())) return;
-      const [etat, marques] = await Promise.all([chargerEtatSynchro().catch(() => null), chargerMarquesResumes()]);
-      if (etat === null) return;
-      const liste = cartesAResumer(cartesRef.current, etat.cardIds, marques, Date.now(), sansThemeLocal);
-      if (liste.length === 0) return;
       enCours = true;
       try {
-        const issue = await lireResumes(liste, {
+        await sousVerrouExclusif(lirePasse);
+      } finally {
+        enCours = false;
+        if (vivant) setRestantes(null);
+      }
+    };
+
+    const lirePasse = async (): Promise<void> => {
+      const [etat, { marques }] = await Promise.all([chargerEtatSynchro().catch(() => null), chargerEtatResumes().catch(() => ({ marques: {} }))]);
+      if (etat === null) return;
+      // Repli seulement : cartes encore sans thème fiable une fois leur lecture Wikipédia faite (« recherche approfondie »).
+      const liste = cartesAResumer(cartesRef.current, etat.cardIds, marques, Date.now(), (c) => titreLuParWikipedia(c.titre) && sansThemeLocal(c));
+      if (liste.length === 0) return;
+      const issue = await lireResumes(liste, {
           transport: (ordre) => contexteExecution().execution.transport(ordre),
           avecVerrou: verrou,
           now: () => Date.now(),
           arretDemande: () => !vivant,
           peutLire: () => (vivant ? peutLire() : Promise.resolve(false)),
-          chargerMarques: chargerMarquesResumes,
+          chargerMarques: async () => (await chargerEtatResumes()).marques,
           enregistrerMarques: enregistrerMarquesResumes,
-          // Limite connue : lecture puis écriture de `collection` sans coordination avec la fusion entre PC (15 s) ; une écriture
-          // refusée n'est pas marquée (relue plus tard) ; une écriture écrasée par la fusion en cours reste possible, rare, et se constate
-          // à la description vide de la carte.
+          // Lecture puis écriture de `collection` sans coordination avec la fusion entre PC (15 s) : une écriture écrasée reste
+          // possible, rare. Elle se rattrape seule : sans `resume`, la carte est relue à la passe suivante ; la fusion garde le
+          // résumé le plus long (`meilleurResume`).
           appliquer: async (resumes) => {
             const courante = await chargerCollection();
             const suivante = appliquerResumes(courante, resumes);
@@ -98,10 +123,9 @@ const LectureResumes: React.FC<Props> = ({ cartes, prete }) => {
           },
           progression: (n) => vivant && setRestantes(n),
         });
-        if (issue.issue === 'interrompue') reprendreApres = issue.reprendreApres;
-      } finally {
-        enCours = false;
-        if (vivant) setRestantes(null);
+      if (issue.issue === 'interrompue') {
+        if (issue.pauseSite && issue.reprendreApres !== null) await enregistrerPauseResumes(issue.reprendreApres).catch(() => undefined);
+        reprendreApres = issue.reprendreApres;
       }
     };
 

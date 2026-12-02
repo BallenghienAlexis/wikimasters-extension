@@ -85,6 +85,13 @@ export function analyserStats(json: unknown): StatsLues | null {
 }
 
 // Un exemplaire de `collection`, converti ; null si sa forme est inattendue.
+/** Descripteur court du site (`card.category`) : chaîne non vide d'au plus 200 caractères une fois les espaces réduits, sinon null. */
+function lireCategorie(brut: unknown): string | null {
+  if (typeof brut !== 'string') return null;
+  const net = brut.replace(/\s+/g, ' ').trim();
+  return net !== '' && net.length <= 200 ? net : null;
+}
+
 function convertirExemplaire(brut: unknown): CarteLue | null {
   if (!estObjet(brut) || !estTexte(brut.id, MAX_ID) || !estTexte(brut.card_id, MAX_ID)) return null;
   if (!Number.isSafeInteger(brut.count) || (brut.count as number) < 1 || typeof brut.starred !== 'boolean') return null;
@@ -108,7 +115,7 @@ function convertirExemplaire(brut: unknown): CarteLue | null {
     favori: brut.starred,
     etiquettesSite,
     image: carte.hide_image === true ? null : adresseImage(carte.image_url),
-    categorie: typeof carte.category === 'string' && carte.category.trim() !== '' && carte.category.length <= 200 ? carte.category.trim() : null,
+    categorie: lireCategorie(carte.category),
   };
 }
 
