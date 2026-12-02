@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { detailDureeEnchere, observations, type EvenementVente } from '../lib/affluence';
 import { normaliser, type Carte } from '../lib/collection';
-import { conseilLancement, estProposable, type Choix, type ChoixCarte, type Verdict } from '../lib/selectionLot';
+import { conseilLancement, estProposablePourDefausse, type Choix, type ChoixCarte, type Verdict } from '../lib/selectionLot';
 import { NB, CLASSE_BOUTON } from './apercuLot';
 import SectionRepliable from './SectionRepliable';
 import HeuresFortes from './HeuresFortes';
@@ -40,7 +40,7 @@ const SelectionVenteDefausse: React.FC<Props> = ({ cartes, choix, plafond, sansP
   // Calculé une seule fois : même instant et mêmes évènements pour toutes les lignes.
   const detailConseil = useMemo(() => detailDureeEnchere(maintenant, ventes), [maintenant, ventes]);
 
-  const proposables = useMemo(() => cartes.filter(estProposable), [cartes]);
+  const proposables = useMemo(() => cartes.filter(estProposablePourDefausse), [cartes]);
   const nbDefausser = useMemo(() => proposables.filter((c) => choix.get(c.id)?.choix === 'defausser').length, [proposables, choix]);
   const nbVendre = useMemo(() => proposables.filter((c) => choix.get(c.id)?.choix === 'vendre').length, [proposables, choix]);
   const nbExemplairesDefausses = useMemo(() => proposables.reduce((n, c) => (choix.get(c.id)?.choix === 'defausser' ? n + (choix.get(c.id)?.exemplaires ?? 1) : n), 0), [proposables, choix]);
@@ -60,7 +60,7 @@ const SelectionVenteDefausse: React.FC<Props> = ({ cartes, choix, plafond, sansP
 
   const ligne = (c: Carte): React.ReactNode => {
     const v = verdicts?.get(c.id);
-    const proposable = estProposable(c);
+    const proposable = estProposablePourDefausse(c);
     const sansPrixTrouve = c.valeurMarchande === null && sansPrix?.has(c.id) === true;
     const defausseOk = proposable && (sansPrixTrouve || (c.valeurMarchande !== null && c.valeurMarchande <= plafond));
     const x = choix.get(c.id) ?? { choix: 'aucun' as ChoixCarte, exemplaires: 1 };

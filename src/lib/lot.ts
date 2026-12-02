@@ -19,7 +19,7 @@ import { estFavori, estFavoriVerrouille, normaliser, type Carte, type Collection
 import { cleNomEtiquette, estRefuse, LONGUEUR_MAX_ID } from './registre'
 import { amisConcernes, plafondDefausse, prixDepart, type Ami } from './tri'
 import type { TendancePrix } from './lectureApi'
-import { LIBELLES_THEMES, themesDeCarte, themesPrincipaux, versionThemes } from './themes'
+import { epuiseeDeThemes, LIBELLES_THEMES, themesDeCarte, themesPrincipaux, versionThemes } from './themes'
 
 /** Choix manuels du joueur pour le lot : un favori n’est jamais retenu, une carte ne peut être qu’à vendre ou à défausser. */
 export interface SelectionLot {
@@ -396,7 +396,8 @@ export function construireLot(
       ecarter('favori-verrouille')
       continue
     }
-    if ((vendre.has(c.id) || nbDefausses > 0) && estACLasser(c)) {
+    // Carte épuisée (toutes les étapes de thèmes faites, export IA compris) : elle peut être défaussée ou vendue (Alexis, 2026-12-02).
+    if ((vendre.has(c.id) || nbDefausses > 0) && estACLasser(c) && !epuiseeDeThemes(c)) {
       ecarter('a-classer')
       continue
     }

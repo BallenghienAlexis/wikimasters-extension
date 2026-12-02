@@ -496,9 +496,28 @@ export function definirSignauxWikipedia(signaux: ReadonlyMap<string, SignauxPage
 // Dernier recours : ils ne servent que si aucun thème local n’est retenu, donc un résultat local n’est jamais écrasé.
 let themesIA: ReadonlyMap<string, readonly string[]> = new Map();
 
-export function definirThemesIA(themes: ReadonlyMap<string, readonly string[]>): void {
+// Titres passés par l’IA (API ou export manuel), avec ou sans thème trouvé, et titres dont la lecture Wikipédia/Wikidata est à jour.
+let titresPassesIA: ReadonlySet<string> = new Set();
+let titresLusWikipedia: ReadonlySet<string> = new Set();
+
+export function definirThemesIA(themes: ReadonlyMap<string, readonly string[]>, passes: ReadonlySet<string> = new Set()): void {
   themesIA = themes;
+  titresPassesIA = passes;
   versionSurcouches++;
+}
+
+export function definirTitresLusWikipedia(titres: ReadonlySet<string>): void {
+  titresLusWikipedia = titres;
+  versionSurcouches++;
+}
+
+/**
+ * Carte « épuisée » (Alexis, 2026-12-02) : elle a traversé toutes les étapes d’attribution des thèmes (mots-clés, Wikipédia, Wikidata
+ * à jour, puis IA, dont l’export manuel) et n’a toujours aucun thème fiable. Une carte pas encore lue sur Wikipédia ou pas encore passée
+ * par l’IA n’est jamais épuisée. C’est la seule condition qui lève l’exclusion « à classer » pour la défausse.
+ */
+export function epuiseeDeThemes(carte: CarteThemes): boolean {
+  return titresPassesIA.has(carte.titre) && titresLusWikipedia.has(carte.titre) && themesPrincipaux(carte).length === 0;
 }
 
 // Thèmes appris (voir themesAppris.ts) : catégories Wikipédia normalisées de chaque carte, et thème que reçoit chaque catégorie apprise.

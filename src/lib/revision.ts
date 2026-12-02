@@ -13,6 +13,7 @@ import {
   type Collection,
 } from './collection'
 import { estAGarder, estACLasser, exemplairesAttendus, type Config } from './lot'
+import { epuiseeDeThemes } from './themes'
 import { plafondDefausse } from './tri'
 import { enregistrerEtiquette, poserCouple, purgerCarte, purgerExemplaire, retirerCouple, supprimerEtiquetteDuRegistre } from './registre'
 
@@ -44,7 +45,7 @@ export function reverifierAction(
   switch (action.type) {
     // Enchère et défausse viennent de la sélection manuelle du joueur : revérifiées avant l’envoi.
     case 'enchere': {
-      if (estFavoriVerrouille(carte) || estACLasser(carte) || !carte.idsSite?.includes(action.idExemplaire)) return 'passee'
+      if (estFavoriVerrouille(carte) || (estACLasser(carte) && !epuiseeDeThemes(carte)) || !carte.idsSite?.includes(action.idExemplaire)) return 'passee'
       const valeur = carte.valeurMarchande
       if (valeur === null || !(action.prix >= 1 && action.prix < valeur)) return 'passee'
       // Prix cible du joueur : il ne doit pas avoir changé depuis l’aperçu. Sans prix cible, le prix est relu avec la
@@ -52,7 +53,7 @@ export function reverifierAction(
       return carte.prixCible == null || carte.prixCible === action.prix ? 'ok' : 'passee'
     }
     case 'defausse': {
-      if (estFavoriVerrouille(carte) || estACLasser(carte) || carte.quantite < 1 || !carte.idsSite?.includes(action.idExemplaire)) return 'passee'
+      if (estFavoriVerrouille(carte) || (estACLasser(carte) && !epuiseeDeThemes(carte)) || carte.quantite < 1 || !carte.idsSite?.includes(action.idExemplaire)) return 'passee'
       if (carte.valeurMarchande === null) return (config.sansPrix ?? []).includes(carte.id) ? 'ok' : 'passee'
       return typeof carte.valeurMarchande === 'number' && carte.valeurMarchande <= plafondDefausse({ plafondDefausse: config.plafondDefausse }) ? 'ok' : 'passee'
     }

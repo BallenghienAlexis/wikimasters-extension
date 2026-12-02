@@ -9,7 +9,7 @@ import { CONFIG_PRIX } from '../config/prix'
 import type { Action, TypesDisponibles } from './actions'
 import type { Carte, Collection } from './collection'
 import { construireEncheres, type Config } from './lot'
-import { estProposable, precocher } from './selectionLot'
+import { estProposablePourDefausse, precocher } from './selectionLot'
 import type { TendancePrix } from './lectureApi'
 import { plafondDefausse, type Preferences } from './tri'
 
@@ -37,7 +37,8 @@ export function choisirProchaineEnchere(e: EntreeChoix): { action: Extract<Actio
   if (e.enCours >= Math.min(e.max, CONFIG_PRIX.maxVentesSimultanees)) return null
   const cartes: Carte[] = []
   for (const c of e.collection.cartes) {
-    if (!estProposable(c) || e.titresRetires?.has(c.titre)) continue
+    // Carte épuisée (toutes les étapes de thèmes, export IA compris) : « à vendre » au-dessus du plafond (Alexis, 2026-12-02).
+    if (!estProposablePourDefausse(c) || e.titresRetires?.has(c.titre)) continue
     const libres = (c.idsSite ?? []).filter((id) => !e.exemplairesEnVente.has(id) && !e.exemplairesEcartes.has(id) && (e.seulementExemplaire === undefined || id === e.seulementExemplaire))
     if (libres.length === 0) continue
     cartes.push({ ...c, idsSite: libres })

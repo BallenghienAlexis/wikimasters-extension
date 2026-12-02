@@ -310,6 +310,13 @@ export function titresAVerifier(titres: string[], cache: CacheWikipedia, mainten
   return resultat;
 }
 
+/** Titres dont la lecture Wikipédia/Wikidata est à jour (aucune relecture due) : les étapes automatiques sont terminées pour eux. */
+export function titresLusParWikipedia(cache: CacheWikipedia): Set<string> {
+  const s = new Set<string>();
+  for (const [titre, e] of Object.entries(cache.entrees)) if (titresAVerifier([titre], cache, e.verifieLe).length === 0) s.add(titre);
+  return s;
+}
+
 export function signauxParTitre(cache: CacheWikipedia): Map<string, SignauxPage> {
   const m = new Map<string, SignauxPage>();
   for (const [titre, e] of Object.entries(cache.entrees)) if (e.signaux) m.set(titre, e.signaux);
