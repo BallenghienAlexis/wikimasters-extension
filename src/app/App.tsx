@@ -3,6 +3,7 @@ import type { Donnees } from '../lib/sauvegarde';
 import { collectionVide, type Filtres } from '../lib/collection';
 import BandeauActivite from './BandeauActivite';
 import VerificationFond from './VerificationFond';
+import LectureResumes from './LectureResumes';
 import BlocageCollection from './BlocageCollection';
 import EnTete from './EnTete';
 import MessageStockage from './MessageStockage';
@@ -129,6 +130,7 @@ const App: React.FC = () => {
 
         <BandeauActivite />
         <VerificationFond cartes={collection.cartes} prete={chargee && !blocage} onCache={donnees.appliquerCacheWiki} />
+        <LectureResumes cartes={collection.cartes} prete={chargee && !blocage} />
 
         <div role="tabpanel" id={idPanneau(actif)} aria-labelledby={idOnglet(actif)} tabIndex={0}>
           {panneau}

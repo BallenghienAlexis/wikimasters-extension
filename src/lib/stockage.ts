@@ -20,6 +20,7 @@ import { AMIS_INITIAUX, VERSION_AMIS_INITIAUX } from '../config/amis';
 import { ajouterEvenement, MAX_RESULTATS, validerEvenements, VERSION_VENTES, type EvenementVente, type PointPrix } from './affluence';
 import { fusionnerAmisInitiaux, lirePreferences, preferencesParDefaut, type Preferences } from './tri';
 import { estObjet } from './valider';
+import { validerMarquesResumes, type MarquesResumes } from './resumesSite';
 import { ajouterMesures, validerMesures, type CategorieDuree, type MesuresDurees } from './durees';
 import type { EtatVerrouRequete } from './verrouRequete';
 import { CLES_GARDEES, collectionReduite, preferencesGardees } from './reinitialisation';
@@ -55,6 +56,7 @@ const MAX_RESULTATS_VENTES = MAX_RESULTATS;
 const MAX_RELEVES_SITE = 2000;
 const CLE_RELEVE_MARCHE = 'releveMarche';
 const CLE_ETIQUETTES_SITE = 'etiquettesSite';
+const CLE_RESUMES_SITE = 'resumesSite';
 const CLE_IGNOREES = 'ignorees';
 const CLE_HISTORIQUE = 'historique';
 const CLE_AFFICHAGE = 'affichage';
@@ -102,6 +104,7 @@ export const CLES_STOCKAGE = {
   affluenceSite: CLE_AFFLUENCE_SITE,
   releveMarche: CLE_RELEVE_MARCHE,
   etiquettesSite: CLE_ETIQUETTES_SITE,
+  resumesSite: CLE_RESUMES_SITE,
   ignorees: CLE_IGNOREES,
   historique: CLE_HISTORIQUE,
   affichage: CLE_AFFICHAGE,
@@ -141,6 +144,16 @@ export function ecouterDureesMesurees(rappel: () => void): () => void {
   };
   chrome.storage.onChanged.addListener(ecouteur);
   return () => chrome.storage.onChanged.removeListener(ecouteur);
+}
+
+/** Marques de lecture des résumés du site (identifiant local → date) ; absentes ou illisibles : aucune (elles se reconstruisent). */
+export async function chargerMarquesResumes(): Promise<MarquesResumes> {
+  const contenu = await chrome.storage.local.get(CLE_RESUMES_SITE);
+  return validerMarquesResumes(contenu[CLE_RESUMES_SITE]);
+}
+
+export async function enregistrerMarquesResumes(marques: MarquesResumes): Promise<void> {
+  await chrome.storage.local.set({ [CLE_RESUMES_SITE]: validerMarquesResumes(marques) });
 }
 
 /** Étiquettes du compte lues sur le site (identifiant, nom, nombre de cartes) ; illisible ou absent : `null`. */
