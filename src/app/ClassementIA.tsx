@@ -64,7 +64,8 @@ const ClassementIA: React.FC<Props> = ({ cartes, cache, onCache }) => {
       return false;
     }
     const nouveau = appliquerImport(cache, lecture.resultats, lecture.tronque);
-    const omises = Object.keys(nouveau.entrees).filter((t) => !Object.hasOwn(cache.entrees, t) && !lecture.resultats.has(t)).length;
+    // Cartes passées par l’IA sans thème : liste vide explicite, ou carte omise d’un fichier exporté dont l’IA a répondu.
+    const omises = Object.keys(nouveau.entrees).filter((t) => !Object.hasOwn(cache.entrees, t) && (nouveau.entrees[t]?.length ?? 0) === 0).length;
     try {
       await enregistrerCacheIA(nouveau);
     } catch {
