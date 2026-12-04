@@ -4,7 +4,7 @@ Source de vérité pour tout agent (humain ou IA) qui travaille sur ce dépôt. 
 
 WM Collection est une extension Chrome personnelle pour préparer le tri, l'échange et la vente d'une collection de cartes du jeu [WikiMasters](https://www.wiki-masters.com). Elle n'est ni affiliée à l'éditeur (Shoobidoo Labs inc.), ni destinée à être publiée pour l'instant.
 
-## État courant par process (2026-11-17)
+## État courant par process (2026-11-17, relu le 2026-12-04)
 
 Ce tableau est la **règle en vigueur**. Le cadre d’usage détaillé qui suit est le **journal des décisions** d’Alexis (avec dates et raisons) ; en cas d’écart, ce tableau gagne. L’historique complet, tel qu’il était avant cette réécriture, est conservé dans `docs/archives/AGENTS-historique-2026-11-17.md`. Toute nouvelle décision met à jour ce tableau **et** ajoute une ligne datée au journal.
 
@@ -175,7 +175,7 @@ Tout code qui clique, envoie un formulaire ou appelle l'API interne du site à l
 
 ## Versionnage (Alexis, 2026-11-25)
 
-Version courante : **1.0.0**, au format `MAJEUR.MINEUR.CORRECTIF` (semver ; chaque nombre n'est pas plafonné à 9, `1.10.10` est valide). Source de vérité : `package.json` ; `public/manifest.json` (le numéro que Chrome affiche) et `package-lock.json` doivent porter la même valeur (test `tests/unit/version.test.ts`, qui fait échouer la CI sinon). La version est affichée en bas de Réglages.
+Version courante : **1.7.0** (2026-12-04, voir `package.json`), au format `MAJEUR.MINEUR.CORRECTIF` (semver ; chaque nombre n'est pas plafonné à 9, `1.10.10` est valide). Source de vérité : `package.json` ; `public/manifest.json` (le numéro que Chrome affiche) et `package-lock.json` doivent porter la même valeur (test `tests/unit/version.test.ts`, qui fait échouer la CI sinon). La version est affichée en bas de Réglages.
 
 - **`fix`** : +0.0.1 (`1.10.15` → `1.10.16`).
 - **`feat`** : +0.1.0 et le dernier nombre revient à 0 (`1.10.15` → `1.11.0`).
@@ -267,7 +267,7 @@ Repris de LifeLog. Artefacts par feature dans `specs/<feature>/` : `spec.md` →
 - Ce gate est appliqué **par l'orchestrateur**. Les garde-fous sont le hook `.claude/hooks/garde-fous.mjs` et cette règle.
 - Boucle dev ↔ revue : 3 itérations au plus, puis escalade (issue `sdd-escalade`).
 - Fin de run sans intervention : les hypothèses non bloquantes de `refine` sont adoptées par défaut ; les points mineurs des revues passent par une tâche `T-9xx retouches` (ou sont déclinés avec leur raison) ; puis vérification, merge sur `main` avec le même gate, et suppression des branches et worktrees du run. Les PR de documents de l'orchestrateur passent par la CI et `security-reviewer`, sans `reviewer`. Alexis n'intervient qu'à la validation de la spec, en cas d'escalade, ou si GitHub refuse réellement une opération.
-- **Dépôt** : `BallenghienAlexis/wikimasters-extension`, privé (protections prêtes pour une éventuelle ouverture : `.github/PROTECTION.md`). Seul le commit initial a été poussé directement sur `main`, car la branche n'existait pas encore.
+- **Dépôt** : `BallenghienAlexis/wikimasters-extension`, **public** (confirmé par Alexis le 2026-12-04 : « le dépôt doit bien rester public » ; protections décrites dans `.github/PROTECTION.md`, tout l'historique est lisible par tous). Seul le commit initial a été poussé directement sur `main`, car la branche n'existait pas encore.
 
 ### Suivi et communication (Alexis ne cherche jamais)
 
@@ -290,7 +290,7 @@ Repris de LifeLog. Artefacts par feature dans `specs/<feature>/` : `spec.md` →
 - Agir sur le site à la place du joueur hors du cadre ci-dessus.
 - Lire, stocker ou journaliser un mot de passe, un cookie ou un jeton de session du site, sauf la lecture en mémoire du jeton de session, dans un seul module désigné (à nommer dans le plan), au moment d'émettre une requête vers l'origine du site, dans le content script, sans code injecté dans la page, en n’extrayant que la valeur du jeton (jamais de jeton de rafraîchissement ni d’autre cookie), sans jamais le stocker, le journaliser, l'afficher, le copier dans `chrome.storage` ni l'envoyer ailleurs qu'à l'origine du site. Envoyer des données à un serveur tiers (exceptions : le titre d’une carte vers `fr.wikipedia.org/w/api.php` et `www.wikidata.org/w/api.php`, voir § Vérification Wikipédia ; l’API Claude pour le classement, titre et description d’une carte seulement (complétée du début du résumé du site), décision du 2026-11-15, voir § Classement par l’API Claude ; l’hôte Supabase du site pour les étiquettes (décision du 2026-11-11) et la lecture du résumé des cartes (2026-12-02), avec lecture en mémoire du jeton d’accès et de la clé d’API publique du site, jamais d’un jeton de rafraîchissement ; le chargement des images de cartes depuis `upload.wikimedia.org`, sans cookies ni Referer, décision du 2026-11-30, voir § Image des cartes dans la Collection).
 - Charger du code distant, utiliser `eval` ou assouplir la CSP du manifeste. Ajouter une permission sans la justifier dans la PR.
-- Committer `.env*` ou `captures-site/` (pages réelles du compte). Utiliser des données réelles du compte dans les tests et fixtures : elles doivent toujours être fictives. **Exception (Alexis, 2026-11-18, « j’autorise l’exception pour les 277 cartes réelles »)** : `tests/benchmark-themes/cartes-reelles.ts` contient 277 cartes réelles de sa collection, **titre et description du site seulement** (jamais identifiant, rareté, quantité, prix, note, ami ni préférence) ; le dépôt est privé, et la liste est à retirer avant toute ouverture du dépôt.
+- Committer `.env*` ou `captures-site/` (pages réelles du compte). Utiliser des données réelles du compte dans les tests et fixtures : elles doivent toujours être fictives. **Exception (Alexis, 2026-11-18, « j’autorise l’exception pour les 277 cartes réelles »)** : `tests/benchmark-themes/cartes-reelles.ts` contient 277 cartes réelles de sa collection, **titre et description du site seulement** (jamais identifiant, rareté, quantité, prix, note, ami ni préférence) ; **le dépôt est public (Alexis le garde public, 2026-12-04)** : ces titres et descriptions, noms de cartes publics du jeu, sont donc lisibles par tous. Le fichier ne sert qu'aux tests et benchmarks (`tests/`), aucun fichier de `src/` ne l'importe, il n'entre ni dans `dist/` ni dans l'extension : aucun effet sur un nouvel utilisateur.
 - Afficher une donnée importée ou lue sur le site avec `dangerouslySetInnerHTML` ou `innerHTML`.
 - Désactiver, sauter ou mettre en quarantaine un test pour obtenir une CI verte.
 - Faire le travail d'un autre agent (un dev ne modifie pas la spec, un reviewer ne corrige pas le code).
