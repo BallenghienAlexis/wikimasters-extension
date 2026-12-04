@@ -4,6 +4,50 @@ Extension Chrome (Manifest V3) pour préparer le tri, l’échange et la vente d
 
 > **Avant de l’utiliser avec un vrai compte, lisez [Cadre d’usage et risques](#cadre-dusage-et-risques).** L’extension peut lire et écrire sur le site à votre place, ce que les règles de WikiMasters interdisent. Le risque de bannissement est réel.
 
+## Guide pas à pas pour débuter (sans aucune ligne de commande)
+
+Ce guide est pour vous si vous n’avez jamais programmé : tout se fait avec la souris, dans Chrome. Comptez 5 minutes.
+
+### 1. Installer l’extension
+
+1. Ouvrez la page des versions : [github.com/BallenghienAlexis/wikimasters-extension/releases/latest](https://github.com/BallenghienAlexis/wikimasters-extension/releases/latest).
+2. Dans la liste « Assets » en bas de la page, cliquez sur le fichier **`wm-collection-v….zip`** pour le télécharger. Si ce fichier est absent, ne cliquez pas sur « Source code » : demandez la dernière version au propriétaire du projet.
+3. Ouvrez votre dossier **Téléchargements**, faites un **clic droit** sur le fichier `.zip` puis **Extraire tout…** (sur Mac, double-clic). Un dossier apparaît : **placez-le à un endroit où vous le garderez** (par exemple Documents). Ne le supprimez pas ensuite, Chrome en a besoin chaque fois qu’il démarre.
+4. Dans **Google Chrome**, tapez `chrome://extensions` dans la barre d’adresse en haut et validez avec Entrée.
+5. En haut à droite de cette page, activez l’interrupteur **Mode développeur**.
+6. Cliquez sur **Charger l’extension non empaquetée** (bouton en haut à gauche), choisissez le dossier extrait à l’étape 3 (celui qui contient directement le fichier `manifest.json`), puis **Sélectionner le dossier**.
+7. L’extension « WM Collection » apparaît dans la liste. Pour la retrouver facilement, cliquez sur l’icône **puzzle** de Chrome (en haut à droite) puis sur l’**épingle** à côté de « WM Collection ».
+
+### 2. Premiers pas
+
+1. Allez sur [wiki-masters.com](https://www.wiki-masters.com) et **connectez-vous** comme d’habitude. Laissez cet onglet ouvert : l’extension lit vos cartes grâce à lui.
+2. Cliquez sur l’icône de l’extension : la **page de gestion** s’ouvre dans un nouvel onglet, sur le **Tableau de bord**.
+3. Allez dans l’onglet **Synchro** : la lecture de votre collection démarre toute seule. La barre de progression et la durée restante s’affichent ; la première fois, cela peut prendre un moment (le site est lu doucement, exprès). Vous pouvez continuer à utiliser le site normalement.
+4. Quand la synchro est finie, l’onglet **Collection** liste vos cartes avec leur valeur estimée, et le **Tableau de bord** résume votre collection.
+
+### 3. Ce que l’extension fait, et ce qu’elle ne fait pas sans vous
+
+- **Elle lit** votre collection et les prix du marché, puis **range chaque carte par thèmes** (onglets Collection et Thèmes). Rien n’est modifié sur le site pendant ce temps.
+- **Elle n’écrit jamais sur le site** (étiquettes, favoris, mises aux enchères, défausses) tant que vous n’avez pas ouvert l’onglet **Lots**, lu l’**aperçu** (ce qui serait fait, et combien de temps cela prendrait) et cliqué sur **Lancer**. Une défausse est définitive : relisez l’aperçu.
+- Au départ, la pose des étiquettes est **suspendue** et la **relance automatique** des mises en vente est **désactivée** : vous les activez vous-même dans les Réglages et l’onglet Mise en vente, si vous le souhaitez.
+- Si le site affiche une **vérification « êtes-vous humain »**, l’extension s’arrête et attend : résolvez-la à la main sur le site, elle ne la contourne jamais.
+- En cas de problème (erreur, pause de 30 minutes demandée par le site), l’onglet **Synchro** l’explique en français et propose un bouton (« Réessayer », « Forcer la synchro »…).
+
+### 4. Mettre à jour, ou changer de PC
+
+- **Nouvelle version** : refaites l’étape 1 avec le nouveau `.zip`, en **remplaçant** le contenu du dossier précédent, puis dans `chrome://extensions` cliquez sur la flèche circulaire de « WM Collection ». Vos données sont conservées.
+- **Autre ordinateur** : dans l’onglet **Réglages**, « Sauvegarde » crée un fichier à importer sur l’autre PC, ou « Synchro entre PC » garde les deux PC à jour par un dossier Google Drive ou OneDrive que vous choisissez.
+
+### Avant d’aller plus loin : le risque
+
+WikiMasters interdit les outils qui jouent à la place du joueur. Cette extension appelle pourtant le site automatiquement, et **vous pouvez être banni**. Lisez la section [Cadre d’usage et risques](#cadre-dusage-et-risques) avant de l’utiliser avec votre compte.
+
+---
+
+# Pour les développeurs
+
+Le reste de ce document décrit le fonctionnement, l’installation depuis les sources (avec des commandes) et le code.
+
 ## Ce qu’elle fait
 
 Tout se passe dans la page de gestion (clic sur l’icône), organisée en sept onglets : **Tableau de bord**, **Synchro**, **Lots**, **Mise en vente**, **Collection**, **Thèmes** et **Réglages**. L’onglet actif est mémorisé dans le fragment d’URL, et un bandeau d’activité reste visible pendant une synchro ou une exécution.
