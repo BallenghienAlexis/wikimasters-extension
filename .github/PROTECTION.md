@@ -10,8 +10,8 @@ Ces réglages ne vivent pas dans les fichiers du dépôt : ils demandent un acc�
 4. **Actions › General** : « Require approval for all outside collaborators » pour les PR de forks, et permissions par défaut du `GITHUB_TOKEN` en **lecture seule**.
 5. **General › Features** : garder Issues, désactiver Wiki et Projects s'ils ne servent pas.
 
-## Avant de passer le dépôt en public
-Le dépôt est aujourd'hui privé et ces fichiers restent utiles tels quels. Le rendre public publie tout l'historique (archives de sessions, relevés de l'API interne, clé publique du site). C'est une décision d'Alexis, non prise ici.
+## Dépôt public
+Le dépôt est public (Alexis, 2026-12-04 : il doit le rester). Tout l’historique est donc lisible par tous : archives de sessions, relevés de l’API interne, clé publique du site, titres et descriptions des 277 cartes réelles du banc de thèmes (`tests/benchmark-themes/cartes-reelles.ts`, hors extension). Ne jamais y mettre de secret, jeton, cookie, identifiant d’exemplaire ni donnée de compte.
 
 ## Reste à faire
 Épingler les actions par SHA (Dependabot les tient ensuite à jour).

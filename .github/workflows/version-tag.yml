@@ -25,7 +25,7 @@ jobs:
   etiquette:
     name: etiquette
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
         with:
@@ -62,3 +62,20 @@ jobs:
           git tag "$V" HEAD
           git push origin "refs/tags/$V"
           gh release create "$V" --verify-tag --title "$V" --generate-notes
+      - name: Installer Node pour construire l'extension
+        if: steps.version.outputs.changee == 'true'
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - name: Joindre l'extension prête à installer à la release
+        if: steps.version.outputs.changee == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          V: v${{ steps.version.outputs.version }}
+        run: |
+          set -euo pipefail
+          npm ci
+          npm run build
+          (cd dist && zip -r -q "../wm-collection-$V.zip" .)
+          gh release upload "$V" "wm-collection-$V.zip" --clobber
