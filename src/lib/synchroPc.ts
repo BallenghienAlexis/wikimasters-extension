@@ -202,8 +202,17 @@ export function sourcesDisponibles(fichiers: FichierPc[], monNom: string): Sourc
   return sources.sort((a, b) => (a.creeLe < b.creeLe ? 1 : a.creeLe > b.creeLe ? -1 : a.nom.localeCompare(b.nom, 'fr')));
 }
 
-/** PC proposé par défaut : le prioritaire s'il est présent (une seule fois), sinon le plus récent. */
-export function sourceParDefaut(sources: SourcePc[], prioritaire: string | null): string | null {
-  if (prioritaire !== null && sources.some((s) => s.nom === prioritaire)) return prioritaire;
-  return sources[0]?.nom ?? null;
+/**
+ * PC proposé par défaut : le prioritaire s'il est présent (une seule fois), sinon le plus récent.
+ * `ici` : date de la dernière sauvegarde écrite par ce PC (`null` s'il n'en a jamais écrit). Depuis le 2026-12-06 (audit des
+ * process), une sauvegarde qui n'est pas plus récente que celle de ce PC n'est jamais proposée, prioritaire compris : la source
+ * fait foi et la reprise est automatique au bout de 20 s, si bien qu'un vieux fichier d'un PC qui ne tourne plus remplaçait la
+ * collection à chaque démarrage (cartes vendues depuis remises, retrait des cartes disparues empêché). Rien de plus récent : `null`
+ * (ne rien reprendre).
+ */
+export function sourceParDefaut(sources: SourcePc[], prioritaire: string | null, ici: string | null = null): string | null {
+  const seuil = ici === null ? Number.NaN : Date.parse(ici);
+  const candidates = Number.isNaN(seuil) ? sources : sources.filter((s) => Date.parse(s.creeLe) > seuil);
+  if (prioritaire !== null && candidates.some((s) => s.nom === prioritaire)) return prioritaire;
+  return candidates[0]?.nom ?? null;
 }

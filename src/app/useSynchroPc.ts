@@ -127,7 +127,7 @@ export function useSynchroPc(prete: boolean, onFusionnee: (donnees: Donnees) => 
   };
 
 
-  /** Lecture du dossier : propose les PC sources, le prioritaire (une fois) ou le plus récent par défaut. */
+  /** Lecture du dossier : propose les PC sources, le prioritaire (une fois) ou le plus récent par défaut, jamais plus ancien que ce PC (2026-12-06). */
   const preparerDemarrage = async (d: Dossier): Promise<void> => {
     changerEtape({ etape: 'lecture' });
     try {
@@ -138,7 +138,7 @@ export function useSynchroPc(prete: boolean, onFusionnee: (donnees: Donnees) => 
         await lancerEtapeSite();
         return;
       }
-      changerEtape({ etape: 'choix', sources, choisie: sourceParDefaut(sources, memoire.current.prioriteInitialeFaite ? null : PC_PRIORITAIRE_INITIAL) });
+      changerEtape({ etape: 'choix', sources, choisie: sourceParDefaut(sources, memoire.current.prioriteInitialeFaite ? null : PC_PRIORITAIRE_INITIAL, memoire.current.dernierEnvoi) });
     } catch (e) {
       demarrageLance.current = false;
       changerEtape({ etape: 'erreur', message: e instanceof Error ? e.message : 'Lecture du dossier impossible.', dossierPerdu: e instanceof DossierIntrouvable });
