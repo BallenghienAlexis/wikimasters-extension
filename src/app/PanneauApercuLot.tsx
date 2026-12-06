@@ -208,10 +208,14 @@ const PanneauApercuLot: React.FC<Props> = ({
   );
   // Calcul paresseux (5 000 cartes : coûteux) : seulement s’il y a des coches de règle à contrôler ou si le joueur demande le détail.
   const [verdictsDemandes, setVerdictsDemandes] = useState(false);
+  // Réévaluation des cartes gardées (2026-12-06) : force le recalcul des verdicts depuis les thèmes et favoris courants.
+  const [reevaluations, setReevaluations] = useState(0);
   const aCochesRegle = useMemo(() => [...choixBrut.values()].some((x) => x.origine === 'regle'), [choixBrut]);
   const verdicts = useMemo(
     () => (aCochesRegle || verdictsDemandes ? verdictsDesCartes(collection.cartes, prefsVerdicts, sansPrixVerdicts) : null),
-    [aCochesRegle, verdictsDemandes, collection.cartes, prefsVerdicts, sansPrixVerdicts],
+    // `reevaluations` force un nouveau calcul (surcouches de thèmes globales : Wikipédia, IA, thèmes appris, hors de ces dépendances).
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [aCochesRegle, verdictsDemandes, reevaluations, collection.cartes, prefsVerdicts, sansPrixVerdicts],
   );
   const choix = useMemo(() => (verdicts ? retirerCochesPerimees(choixBrut, verdicts) : choixBrut), [choixBrut, verdicts]);
   // Pré-coche automatique à l’ouverture (Alexis, 2026-11-24) : une fois les préférences et les prix lus, les propositions des règles
@@ -479,6 +483,10 @@ const PanneauApercuLot: React.FC<Props> = ({
           resumeSansPrix={resumeSansPrix}
           verdicts={verdicts ?? undefined}
           onVoirVerdicts={() => setVerdictsDemandes(true)}
+          onReevaluerGardees={() => {
+            setVerdictsDemandes(true);
+            setReevaluations((n) => n + 1);
+          }}
           onChoisir={choisir}
           onPrecocher={() => {
             setVerdictsDemandes(true);
