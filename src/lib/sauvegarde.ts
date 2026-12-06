@@ -66,7 +66,7 @@ const garderChamps = (c: Carte): CarteSauvegardee => ({
   note: c.note,
   ami: c.ami,
   valeurMarchande: c.valeurMarchande,
-  // Valeur saisie à la main (facultatif, 2026-12-06) : elle voyage avec la carte pour qu'aucun PC ne la remplace par un relevé.
+  // Valeur saisie à la main (facultatif, 2026-12-06) : elle voyage avec la carte, comme le reste de l'édition (note, prix cible…).
   ...(aValeurSaisie(c) ? { valeurSaisie: true as const } : {}),
   choixFavori: c.choixFavori ?? null,
   themesChoisis: c.themesChoisis ?? null,
@@ -175,12 +175,15 @@ export function lireSauvegarde(texte: string): ResultatLecture {
   };
 }
 
-const vierge = (c: Pick<Carte, 'prixCible' | 'note' | 'ami' | 'choixFavori' | 'themesChoisis'>): boolean =>
-  c.prixCible === null && c.note === '' && c.ami === null && (c.choixFavori ?? null) === null && (c.themesChoisis ?? null) === null;
+/** Valeur marchande saisie à la main, ou `null` : elle fait partie de l'édition de la carte (2026-12-06), comme la note ou le prix cible. */
+const valeurSaisieDe = (c: Pick<Carte, 'valeurMarchande' | 'valeurSaisie'>): number | null => (aValeurSaisie(c) ? c.valeurMarchande : null);
+
+const vierge = (c: Pick<Carte, 'prixCible' | 'note' | 'ami' | 'choixFavori' | 'themesChoisis' | 'valeurMarchande' | 'valeurSaisie'>): boolean =>
+  c.prixCible === null && c.note === '' && c.ami === null && (c.choixFavori ?? null) === null && (c.themesChoisis ?? null) === null && valeurSaisieDe(c) === null;
 
 const memeEdition = (a: CarteSauvegardee | Carte, b: CarteSauvegardee | Carte): boolean =>
   a.prixCible === b.prixCible && a.note === b.note && a.ami === b.ami && (a.choixFavori ?? null) === (b.choixFavori ?? null) &&
-  JSON.stringify(a.themesChoisis ?? null) === JSON.stringify(b.themesChoisis ?? null);
+  JSON.stringify(a.themesChoisis ?? null) === JSON.stringify(b.themesChoisis ?? null) && valeurSaisieDe(a) === valeurSaisieDe(b);
 
 type Classe = 'nouvelle' | 'identique' | 'completee' | 'conflit';
 
@@ -300,15 +303,17 @@ export function appliquerImport(locales: Donnees, s: Sauvegarde, politique: Poli
     }
     const k = classer(locale, sauvee);
     const prendEdition = k === 'completee' || (k === 'conflit' && remplacer);
-    // La valeur d'ici prime toujours : elle fixe le plafond de défausse, irréversible ; la synchro la tient à jour. Sa marque de
-    // saisie à la main la suit (celle du fichier seulement si la valeur vient du fichier).
-    const valeur = locale.valeurMarchande ?? sauvee.valeurMarchande;
-    const saisie = locale.valeurMarchande !== null ? aValeurSaisie(locale) : aValeurSaisie(sauvee);
+    // Valeur saisie à la main (2026-12-06) : elle fait partie de l'édition, donc suit la même règle que la note ou le prix cible (le
+    // fichier l'emporte s'il fait foi sur cette carte). Sinon la valeur d'ici prime : elle fixe le plafond de défausse, irréversible ;
+    // la synchro la tient à jour. Une valeur automatique ne porte jamais de marque.
+    const saisieFichier = prendEdition && aValeurSaisie(sauvee);
+    const saisieIci = !prendEdition && aValeurSaisie(locale);
+    const valeur = saisieFichier ? sauvee.valeurMarchande : saisieIci ? locale.valeurMarchande : prendEdition && aValeurSaisie(locale) ? sauvee.valeurMarchande : (locale.valeurMarchande ?? sauvee.valeurMarchande);
     const sansMarque: Carte = { ...locale };
     delete sansMarque.valeurSaisie;
     parId.set(sauvee.id, {
       ...sansMarque,
-      ...(saisie ? { valeurSaisie: true as const } : {}),
+      ...(saisieFichier || saisieIci ? { valeurSaisie: true as const } : {}),
       ...(prendEdition
         ? { prixCible: sauvee.prixCible, note: sauvee.note, ami: sauvee.ami, choixFavori: sauvee.choixFavori ?? null, themesChoisis: sauvee.themesChoisis ?? null }
         : {}),
@@ -324,8 +329,8 @@ export function appliquerImport(locales: Donnees, s: Sauvegarde, politique: Poli
     for (const [id, r] of Object.entries(s.synchro.etat.prix)) {
       const carte = parId.get(id);
       const ici = locales.synchro.etat?.prix[id];
-      if (!carte || r.valeur === null || carte.valeurMarchande === r.valeur || (ici !== undefined && ici.releveLe >= r.releveLe)) continue;
-      // Valeur automatique (sans marque de saisie, 2026-12-06) : elle suit le relevé le plus frais.
+      if (!carte || carte.valeurMarchande === r.valeur || (ici !== undefined && ici.releveLe >= r.releveLe)) continue;
+      // Valeur automatique (sans marque de saisie, 2026-12-06) : elle suit le relevé le plus frais, `null` compris (plus de vente récente).
       if (!aValeurSaisie(carte)) parId.set(id, { ...carte, valeurMarchande: r.valeur });
     }
   }

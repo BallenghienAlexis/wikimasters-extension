@@ -685,6 +685,20 @@ describe('ordonnanceur — critère 3 : prix', () => {
     expect(r.collection.cartes.map((c) => c.valeurMarchande)).toEqual([null, 25]);
     expect(r.signalements).toEqual([]);
     expect(b.journal.join('\n')).toMatch(/2 valeur\(s\) marchande\(s\) automatique\(s\) remise\(s\) sur le dernier prix relevé/);
+    // Une ligne par carte : une valeur tapée avant la marque de saisie peut être retrouvée et retapée.
+    expect(b.journal.join('\n')).toMatch(/Valeur marchande de « Carte 1 » remise sur le dernier prix relevé : 22 → inconnue/);
+    expect(b.journal.join('\n')).toMatch(/Valeur marchande de « Carte 2 » remise sur le dernier prix relevé : 30 → 25/);
+  });
+
+  it('une carte à valeur sans relevé, passée en 404, garde sa valeur (pas d’alignement sur un relevé vide)', async () => {
+    const cartes = [carteLocale(1, { valeurMarchande: 40 })];
+    const etat = etatLu(collectionDe(cartes), { [idCarte(1)]: 'card-1' });
+    const b = banc((chemin) => (chemin.includes('/price-history') ? { statut: 404, json: null } : siteFictif(1)(chemin)), collectionDe(cartes), etat);
+    const r = await synchroniser(b.deps);
+    expect(r.etat.prix[idCarte(1)]).toMatchObject({ valeur: 40, sansRoute: true });
+    const b2 = banc(siteFictif(1), r.collection, { ...r.etat, derniereComplete: T0 - 1 });
+    const r2 = await synchroniser(b2.deps);
+    expect(r2.collection.cartes[0]?.valeurMarchande).toBe(40);
   });
 
   it('pose la valeur marchande et la tendance lues dans price-history', async () => {

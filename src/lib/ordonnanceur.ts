@@ -53,6 +53,8 @@ export const RALENTISSEMENT_PRIX_MAX_MS = 2_000;
 const PREMIERE_PAGE = 0;
 const CARTES_PAR_PAGE = 50;
 /** Retrait automatique des cartes disparues : au plus ce nombre, ou 10 % de la collection si plus. */
+/** Lignes de journal détaillées au plus quand des valeurs automatiques sont remises sur leur relevé. */
+const MAX_LIGNES_ALIGNEMENT = 20;
 const MAX_RETRAITS_MIN = 10;
 /** Part des cartes lues déjà connues ici pour prouver l'état du site sans `totalUnique` (retrait au-delà de la garde des 10 %). */
 export const PART_CONNUES_PREUVE = 0.9;
@@ -742,6 +744,8 @@ export async function synchroniser(deps: DependancesSynchro): Promise<ResultatSy
       if (r === undefined || aValeurSaisie(c) || c.valeurMarchande === r.valeur) continue;
       parId.set(id, { ...c, valeurMarchande: r.valeur });
       alignees += 1;
+      // Une ligne par carte (20 au plus) : une valeur tapée avant la marque de saisie peut ainsi être retrouvée et retapée.
+      if (alignees <= MAX_LIGNES_ALIGNEMENT) journal(`Valeur marchande de « ${c.titre} » remise sur le dernier prix relevé : ${c.valeurMarchande ?? 'inconnue'} → ${r.valeur ?? 'inconnue'}.`);
     }
     return alignees;
   }
@@ -749,7 +753,8 @@ export async function synchroniser(deps: DependancesSynchro): Promise<ResultatSy
   async function relevePrix(): Promise<void> {
     const alignees = alignerValeursAutomatiques();
     if (alignees > 0) {
-      journal(`${alignees} valeur(s) marchande(s) automatique(s) remise(s) sur le dernier prix relevé.`);
+      const suite = alignees > MAX_LIGNES_ALIGNEMENT ? ` (${MAX_LIGNES_ALIGNEMENT} détaillées au journal, et ${alignees - MAX_LIGNES_ALIGNEMENT} autre(s))` : '';
+      journal(`${alignees} valeur(s) marchande(s) automatique(s) remise(s) sur le dernier prix relevé${suite}. Une valeur saisie à la main se retape dans la Collection.`);
       await deps.enregistrer(instantane(), etat);
     }
     // Cartes sans prix (ou périmé) : 100 au plus par passage (Alexis, 2026-11-26, avant : sans plafond depuis le 2026-11-15).
@@ -766,7 +771,8 @@ export async function synchroniser(deps: DependancesSynchro): Promise<ResultatSy
         // Passée par le joueur : valeur précédente gardée, redemandée dans un jour.
         const precedente = etat.prix[carte.id];
         // Une carte passée perd `sansVente` : la durée se calcule sur le nouveau relevé, pour qu’elle soit bien redemandée dans 1 jour.
-        const passee: PrixReleve = { valeur: precedente?.valeur ?? null, releveLe: 0, v: 2 };
+        // Sans relevé précédent, la valeur de la carte est notée : l'alignement des valeurs automatiques ne l'efface pas.
+        const passee: PrixReleve = { valeur: precedente === undefined ? (parId.get(carte.id)?.valeurMarchande ?? null) : precedente.valeur, releveLe: 0, v: 2 };
         passee.releveLe = horloge.now() - peremptionPrixMs(passee) + REPORT_CARTE_PASSEE_MS;
         etat.prix[carte.id] = passee;
         deps.prixTermine?.();
@@ -774,7 +780,8 @@ export async function synchroniser(deps: DependancesSynchro): Promise<ResultatSy
       }
       if (obtenu === null) {
         // Carte sans route de prix : ignorée, valeur précédente gardée, pas redemandée avant 30 jours.
-        etat.prix[carte.id] = { valeur: etat.prix[carte.id]?.valeur ?? null, releveLe: horloge.now(), v: 2, sansRoute: true };
+        const precedente = etat.prix[carte.id];
+        etat.prix[carte.id] = { valeur: precedente === undefined ? (parId.get(carte.id)?.valeurMarchande ?? null) : precedente.valeur, releveLe: horloge.now(), v: 2, sansRoute: true };
         deps.prixTermine?.();
         continue;
       }

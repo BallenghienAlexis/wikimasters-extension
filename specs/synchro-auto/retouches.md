@@ -30,3 +30,8 @@
 ## À reprendre (2026-12-06, PR #264, audit des process)
 
 - **Traité le 2026-12-06 (version 1.7.3)** : la valeur saisie à la main est marquée (`valeurSaisie`) et compte comme édition locale. Point d'origine : `src/lib/collection.ts:48-49` (`aEditionLocale`) : une `valeurMarchande` saisie à la main (`CarteLigne.tsx:90-91`) ne compte pas comme édition locale ; une carte qui n'a que cette saisie est retirée si elle disparaît d'une lecture qui prouve l'état du site (comportement antérieur à la PR, élargi par la preuve sans `totalUnique`). La carte revient à la synchro suivante sans sa valeur. À trancher : ajouter la valeur saisie à la garde, ou l'écrire comme choix assumé (revue sécurité, mineur).
+
+## À reprendre (2026-12-06, valeurs marchandes saisies à la main, version 1.7.3)
+
+- `src/lib/sauvegarde.ts` (`classer`, `vierge`) : effacer la seule saisie d'une carte (note, prix cible, valeur marchande saisie…) sur un PC est annulé par un autre PC qui la garde : une carte d'ici devenue vierge est « complétée » par le fichier. Limite commune à toutes les saisies, antérieure à la marque `valeurSaisie`. Piste : dater chaque saisie par carte.
+- `src/app/CarteLigne.tsx:91` : retaper la valeur automatique actuelle ne la marque pas (aucun changement de valeur), donc on ne peut pas « verrouiller » un relevé ; aucun repère visuel ne distingue une valeur saisie d'une valeur automatique (indicateur à définir dans un `design.md`).

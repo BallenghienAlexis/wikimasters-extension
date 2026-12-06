@@ -49,10 +49,12 @@ export interface Carte {
 
 /** Vrai si la carte porte une édition locale du joueur (jamais à perdre en silence). */
 export const aEditionLocale = (c: Carte): boolean =>
-  c.note !== '' || c.prixCible !== null || c.ami !== null || (c.choixFavori ?? null) !== null || (c.themesChoisis ?? null) !== null || c.valeurSaisie === true;
+  c.note !== '' || c.prixCible !== null || c.ami !== null || (c.choixFavori ?? null) !== null || (c.themesChoisis ?? null) !== null || aValeurSaisie(c);
 
 /** Valeur marchande saisie à la main (jamais remplacée par la synchro) ; une valeur sans la marque est automatique. */
-export const aValeurSaisie = (c: Pick<Carte, 'valeurMarchande' | 'valeurSaisie'>): boolean => c.valeurSaisie === true && c.valeurMarchande !== null;
+export function aValeurSaisie(c: Pick<Carte, 'valeurMarchande' | 'valeurSaisie'>): boolean {
+  return c.valeurSaisie === true && c.valeurMarchande !== null;
+}
 
 /** Carte avec l’image lue sur le site à cet instant (une absence efface l’ancienne : le site fait foi). */
 export function avecImageLue(c: Carte, image: string | null | undefined): Carte {

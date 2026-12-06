@@ -3,7 +3,7 @@
 // tests/unit/synchro-auto-lint.test.ts). Lecture seule : requêtes GET vers l'origine du site, authentifiées
 // par les cookies de même origine du navigateur ; aucun en-tête ajouté, aucun jeton ni cookie lu.
 // Le plan de lecture, la cadence et les arrêts sont dans `src/lib/ordonnanceur.ts`.
-import { VERSION_SCHEMA, aEditionLocale, avecImageLue, type Carte, type Collection } from '../lib/collection';
+import { VERSION_SCHEMA, aEditionLocale, aValeurSaisie, avecImageLue, type Carte, type Collection } from '../lib/collection';
 import { INTERVALLE_MS, type Horloge } from '../lib/file';
 import type { EtapeSynchro } from '../lib/statutSynchro';
 import { DUREE_BAIL_MS, PAUSE_APRES_ARRET_MS, etatInitial, synchroniser, type AttentePrix, type Bail, type EtatOrdonnanceur, type ReponseApi, type ResultatSynchro } from '../lib/ordonnanceur';
@@ -138,7 +138,8 @@ export function fusionner(stockee: Collection, produite: Collection, depart: Rea
     // déjà stocké (audit du 2026-12-06 : elle était perdue ici pour toute carte déjà connue).
     if (s.description.trim() === '' && p.description.trim() !== '') carte = { ...carte, description: p.description };
     const avant = depart.get(p.id)?.valeurMarchande ?? null;
-    if (p.valeurMarchande !== avant && s.valeurMarchande === avant) {
+    // Une valeur saisie à la main pendant la synchro (même revenue à celle du départ) n'est jamais remplacée par la synchro.
+    if (p.valeurMarchande !== avant && s.valeurMarchande === avant && !aValeurSaisie(s)) {
       carte = { ...carte, valeurMarchande: p.valeurMarchande };
     }
     parId.set(p.id, carte);

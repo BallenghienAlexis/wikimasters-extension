@@ -201,11 +201,25 @@ describe('prix repris d’un autre PC (2026-11-25)', () => {
     expect(r.donnees.synchro?.etat?.prix.a?.valeur).toBe(25);
     expect(r.donnees.collection.cartes[0]!.valeurMarchande).toBe(25);
   });
+  it('une absence de vente plus récente d’un autre PC rend inconnue la valeur automatique d’ici (audit du 2026-12-06)', () => {
+    const ici: Donnees = { ...donnees([carte('a', { valeurMarchande: 10 })]), synchro: synchroAvec({ a: { valeur: 10, releveLe: 1000 } }, 1000) };
+    const la: Donnees = { ...donnees([carte('a')]), synchro: synchroAvec({ a: { valeur: null, releveLe: Date.now() - 1000 } }, Date.now() - 1000) };
+    const r = fusionnerFichiersPc(ici, [{ nom: 'pc-autre', texte: instantane(la, T3) }], 'pc-moi', {}, null);
+    expect(r.donnees.collection.cartes[0]!.valeurMarchande).toBeNull();
+    expect(r.donnees.synchro?.etat?.prix.a?.valeur).toBeNull();
+  });
   it('une valeur saisie à la main ici n’est pas écrasée', () => {
     const ici: Donnees = { ...donnees([carte('a', { valeurMarchande: 99, valeurSaisie: true })]), synchro: synchroAvec({ a: { valeur: 10, releveLe: 1000 } }, 1000) };
     const la: Donnees = { ...donnees([carte('a', { valeurMarchande: 25 })]), synchro: synchroAvec({ a: { valeur: 25, releveLe: Date.now() - 1000 } }, Date.now() - 1000) };
+    // Saisie d'ici plus récente que celle du fichier : elle est gardée, et le prix plus frais du fichier ne la remplace pas.
+    const r = fusionnerFichiersPc(ici, [{ nom: 'pc-autre', texte: instantane(la, T3) }], 'pc-moi', {}, '2099-01-01T00:00:00.000Z');
+    expect(r.donnees.collection.cartes[0]).toMatchObject({ valeurMarchande: 99, valeurSaisie: true });
+  });
+  it('une valeur saisie sur l’autre PC, plus récente, remplace la valeur automatique d’ici (audit du 2026-12-06)', () => {
+    const ici: Donnees = { ...donnees([carte('a', { valeurMarchande: 3 })]), synchro: synchroAvec({ a: { valeur: 3, releveLe: 1000 } }, 1000) };
+    const la: Donnees = { ...donnees([carte('a', { valeurMarchande: 30, valeurSaisie: true })]), synchro: synchroAvec({ a: { valeur: 3, releveLe: 1000 } }, 1000) };
     const r = fusionnerFichiersPc(ici, [{ nom: 'pc-autre', texte: instantane(la, T3) }], 'pc-moi', {}, null);
-    expect(r.donnees.collection.cartes[0]!.valeurMarchande).toBe(99);
+    expect(r.donnees.collection.cartes[0]).toMatchObject({ valeurMarchande: 30, valeurSaisie: true });
   });
   it('un PC neuf reprend les prix du fichier sans rien redemander', () => {
     const ici: Donnees = { ...donnees([carte('a')]), synchro: synchroAvec({}, 0) };

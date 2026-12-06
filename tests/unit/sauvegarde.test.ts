@@ -143,9 +143,21 @@ describe('fusion', () => {
     const lue = lireSauvegarde(serialiserSauvegarde(creerSauvegarde(donnees([carte('a', { valeurMarchande: 9, valeurSaisie: true }), carte('b', { valeurMarchande: 4 })]), MAINTENANT)));
     if (!lue.ok) throw new Error(lue.erreur);
     expect(lue.sauvegarde.cartes.map((c) => c.valeurSaisie)).toEqual([true, undefined]);
-    // Valeur reprise du fichier : sa marque aussi. Valeur d'ici : sa propre marque (absente), jamais celle du fichier.
+    // La saisie fait partie de l'édition : celle du fichier remplace une valeur automatique d'ici (sinon les PC divergeraient).
     const r = appliquerImport(donnees([carte('a'), carte('b', { valeurMarchande: 3 })]), sauvee([carte('a', { valeurMarchande: 9, valeurSaisie: true }), carte('b', { valeurMarchande: 8, valeurSaisie: true })]), 'remplacer');
-    expect(r.ok && r.donnees.collection.cartes.map((c) => [c.valeurMarchande, c.valeurSaisie])).toEqual([[9, true], [3, undefined]]);
+    expect(r.ok && r.donnees.collection.cartes.map((c) => [c.valeurMarchande, c.valeurSaisie])).toEqual([[9, true], [8, true]]);
+  });
+
+  it('deux saisies différentes : la politique tranche, comme pour la note (audit du 2026-12-06)', () => {
+    const fichier = sauvee([carte('a', { valeurMarchande: 8, valeurSaisie: true })]);
+    const ici = donnees([carte('a', { valeurMarchande: 30, valeurSaisie: true })]);
+    const garder = appliquerImport(ici, fichier, 'garder-ici');
+    expect(garder.ok && [garder.donnees.collection.cartes[0]?.valeurMarchande, garder.donnees.collection.cartes[0]?.valeurSaisie]).toEqual([30, true]);
+    const remplacer = appliquerImport(ici, fichier, 'remplacer');
+    expect(remplacer.ok && [remplacer.donnees.collection.cartes[0]?.valeurMarchande, remplacer.donnees.collection.cartes[0]?.valeurSaisie]).toEqual([8, true]);
+    // Le fichier l'emporte sans saisie : celle d'ici est abandonnée, la valeur redevient automatique (celle du fichier).
+    const sansSaisie = appliquerImport(ici, sauvee([carte('a', { valeurMarchande: 5, note: 'n' })]), 'remplacer');
+    expect(sansSaisie.ok && [sansSaisie.donnees.collection.cartes[0]?.valeurMarchande, sansSaisie.donnees.collection.cartes[0]?.valeurSaisie]).toEqual([5, undefined]);
   });
 
   it('« remplacer » ne touche jamais à la valeur marchande d’ici', () => {
