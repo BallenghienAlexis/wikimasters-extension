@@ -54,6 +54,8 @@ const PREMIERE_PAGE = 0;
 const CARTES_PAR_PAGE = 50;
 /** Retrait automatique des cartes disparues : au plus ce nombre, ou 10 % de la collection si plus. */
 const MAX_RETRAITS_MIN = 10;
+/** Part des cartes lues déjà connues ici pour prouver l'état du site sans `totalUnique` (retrait au-delà de la garde des 10 %). */
+export const PART_CONNUES_PREUVE = 0.9;
 /** Plafond de pages quand `total` est inconnu (stats illisibles) : 400 pages = 20 000 exemplaires. */
 export const MAX_PAGES_SANS_TOTAL = 400;
 /** Passes de lecture au plus quand la collection bouge pendant la lecture. */
@@ -253,6 +255,8 @@ export async function synchroniser(deps: DependancesSynchro): Promise<ResultatSy
   const { horloge, journal } = deps;
   const etat: EtatOrdonnanceur = { ...deps.etat, requetes: [...deps.etat.requetes], cardIds: { ...deps.etat.cardIds }, prix: { ...deps.etat.prix } };
   const parId = new Map<string, Carte>(deps.collection.cartes.map((c) => [c.id, c]));
+  // Cartes connues avant la lecture : preuve d'un retrait massif quand le site ne donne pas `totalUnique` (`retirerDisparues`).
+  const idsAuDepart = new Set(parId.keys());
   const instantane = (): Collection => ({ version: VERSION_SCHEMA, cartes: [...parId.values()] });
 
   const resultat: ResultatSynchro = {
@@ -486,9 +490,9 @@ export async function synchroniser(deps: DependancesSynchro): Promise<ResultatSy
         etat.totalUnique = stats.totalUnique;
         etat.signatureEtiquettes = signature(stats);
         etat.derniereComplete = horloge.now();
-      } else if (!complet) {
-        etat.derniereComplete = null;
       }
+      // Lecture incomplète : la date de la dernière lecture complète est gardée (audit du 2026-12-06). L'effacer faisait passer ce PC
+      // pour « jamais lu » dans la synchro entre PC (un fichier plus ancien pouvait alors y remettre des cartes disparues du site).
       resultat.complete = complet && echecsTotal === 0;
       resultat.sautes = echecsTotal;
       resultat.causeIncomplete = resultat.complete ? null : cause;
@@ -540,7 +544,12 @@ export async function synchroniser(deps: DependancesSynchro): Promise<ResultatSy
     // prouve l’état du site : autant de cartes distinctes lues que le site en annonce (`totalUnique`), en plus du total
     // d’exemplaires déjà vérifié. Alors les cartes absentes ne sont plus sur le site (défausses massives, vieille
     // sauvegarde reprise d’un autre PC) et le retrait n’est pas limité à 10 %.
-    const etatProuve = totalUnique !== null && vus.size === totalUnique;
+    // Le site renvoie `totalUnique: null` (relevé du 2026-12-06) : la preuve se fait alors par les identifiants. La lecture est déjà
+    // propre (exemplaires distincts lus = total annoncé, stats et première page inchangées) ; il reste un garde-fou contre un changement
+    // de forme des identifiants : au moins 90 % des cartes lues doivent déjà être connues ici. Il retarde le retrait d'une synchro, sans
+    // l'empêcher (les cartes à la nouvelle forme sont alors connues) ; les cartes éditées restent gardées, le reste se relit.
+    const connues = [...vus].filter((id) => idsAuDepart.has(id)).length;
+    const etatProuve = totalUnique !== null ? vus.size === totalUnique : vus.size > 0 && connues >= PART_CONNUES_PREUVE * vus.size;
     if (!etatProuve && absentes.length > Math.max(MAX_RETRAITS_MIN, Math.floor(parId.size * 0.1))) {
       journal(`${absentes.length} carte(s) absente(s) du site : trop pour un retrait automatique, collection locale inchangée.`);
       return;

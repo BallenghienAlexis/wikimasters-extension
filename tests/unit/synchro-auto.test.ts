@@ -888,6 +888,16 @@ describe('fusionner : cartes retirées par la synchro', () => {
     expect(r.cartes.find((c) => c.id === 'R|b')?.image).toBeUndefined();
   });
 
+  it('reprend la catégorie du site rangée dans une description vide, jamais au-dessus d’un texte existant', () => {
+    // Audit du 2026-12-06 : la catégorie lue par la synchro était perdue à l’enregistrement pour toute carte déjà stockée.
+    const vide = carte('R|vide');
+    const ecrite = carte('R|ecrite', { description: 'texte saisi' });
+    const depart = new Map([[vide.id, vide], [ecrite.id, ecrite]]);
+    const r = fusionner(col([vide, ecrite]), col([{ ...vide, description: 'pilote automobile fictif' }, { ...ecrite, description: 'autre catégorie' }]), depart);
+    expect(r.cartes.find((c) => c.id === 'R|vide')?.description).toBe('pilote automobile fictif');
+    expect(r.cartes.find((c) => c.id === 'R|ecrite')?.description).toBe('texte saisi');
+  });
+
   it('garde une carte retirée que le joueur a éditée pendant la synchro', () => {
     const b = carte('R|b');
     const depart = new Map([[b.id, b]]);

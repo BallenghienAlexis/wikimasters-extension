@@ -134,6 +134,9 @@ export function fusionner(stockee: Collection, produite: Collection, depart: Rea
     }
     // L’image vient du site (relue à chaque synchro) : celle de la synchro fait foi, même absente (masquée ou retirée).
     let carte: Carte = { ...avecImageLue(s, p.image), quantite: p.quantite, favori: p.favori, idsSite: p.idsSite, etiquettesSite: p.etiquettesSite };
+    // Catégorie du site (`card.category`) rangée par la synchro dans une description vide : reprise, jamais au-dessus d'un texte
+    // déjà stocké (audit du 2026-12-06 : elle était perdue ici pour toute carte déjà connue).
+    if (s.description.trim() === '' && p.description.trim() !== '') carte = { ...carte, description: p.description };
     const avant = depart.get(p.id)?.valeurMarchande ?? null;
     if (p.valeurMarchande !== avant && s.valeurMarchande === avant) {
       carte = { ...carte, valeurMarchande: p.valeurMarchande };
@@ -502,15 +505,19 @@ export const transportSite = async (chemin: string): Promise<ReponseApi> => {
   }
 };
 
-/** Messages de diagnostic des prix gardés dans le journal (titre, rang et délai seulement : ni identifiant, ni corps de réponse, ni jeton). */
-export const estDiagnosticPrix = (message: string): boolean => /^(Prix indisponible|Prix reporté|Prix : |Aucune vente enregistrée|Diagnostic prix|Pause de|Contrôle de session|Ventes :|Échec |Synchro incomplète)/.test(message);
+/**
+ * Messages de l'ordonnanceur gardés dans le journal : diagnostics des prix (titre, rang et délai), synchro incomplète, retrait des
+ * cartes disparues ou son refus par la garde (comptes seulement). Jamais d'identifiant, de corps de réponse ni de jeton.
+ */
+export const estDiagnosticJournal = (message: string): boolean => /^(Prix indisponible|Prix reporté|Prix : |Aucune vente enregistrée|Diagnostic prix|Pause de|Contrôle de session|Ventes :|Échec |Synchro incomplète|\d+ carte\(s\) absente\(s\) du site|Cartes absentes du site)/.test(message);
 
 let fileJournal: Promise<void> = Promise.resolve();
-/** Écrit les diagnostics de prix dans le journal, un à la fois ; une erreur d’écriture est sans effet. */
+/** Écrit ces diagnostics dans le journal, un à la fois ; une erreur d’écriture est sans effet. */
 export function journaliserDiagnostic(message: string, ecrire: (e: EvenementSynchro) => Promise<void> = ecrireEvenementJournal): void {
-  if (!estDiagnosticPrix(message)) return;
-  const refus = /^(Prix indisponible|Prix reporté|Prix : le site répond|Diagnostic prix|Contrôle de session en échec|Échec |Synchro incomplète)/.test(message);
-  fileJournal = fileJournal.then(() => ecrire({ titre: 'Synchronisation automatique : prix', parametre: message.slice(0, 300), resultat: refus ? 'interrompue' : 'reussie', codeHttp: null })).catch(() => undefined);
+  if (!estDiagnosticJournal(message)) return;
+  const refus = /^(Prix indisponible|Prix reporté|Prix : le site répond|Diagnostic prix|Contrôle de session en échec|Échec |Synchro incomplète|\d+ carte\(s\) absente\(s\) du site)/.test(message);
+  const titre = /carte\(s\) absente\(s\) du site|^Cartes absentes du site/.test(message) ? 'Synchronisation automatique : cartes disparues' : 'Synchronisation automatique : prix';
+  fileJournal = fileJournal.then(() => ecrire({ titre, parametre: message.slice(0, 300), resultat: refus ? 'interrompue' : 'reussie', codeHttp: null })).catch(() => undefined);
 }
 
 /** Écriture d’un événement fixe après les diagnostics en attente : une seule écriture du journal à la fois. */
