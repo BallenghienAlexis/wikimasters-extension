@@ -1,7 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   VERSION_SCHEMA,
+  aEditionLocale,
   ajouterIdSite,
+  appliquerEdition,
   analyserStockage,
   collectionVide,
   definirIdsSite,
@@ -414,3 +416,43 @@ describe('prixDesCartesPossedees', () => {
     expect(prixDesCartesPossedees(cartes, prix)).toEqual({ a: 1 })
   })
 })
+
+describe('valeur marchande saisie à la main (audit du 2026-12-06)', () => {
+  const collection = (c: Carte): Collection => ({ version: VERSION_SCHEMA, cartes: [c] });
+
+  it('une valeur tapée par le joueur est marquée « saisie » et compte comme une édition locale', () => {
+    const apres = appliquerEdition(collection(carte()), 'c1', { valeurMarchande: 40 }).cartes[0]!;
+    expect(apres).toMatchObject({ valeurMarchande: 40, valeurSaisie: true });
+    expect(aEditionLocale(apres)).toBe(true);
+  });
+
+  it('effacer la valeur la rend à la synchro : plus de marque ni d’édition locale', () => {
+    const apres = appliquerEdition(collection(carte({ valeurMarchande: 40, valeurSaisie: true })), 'c1', { valeurMarchande: null }).cartes[0]!;
+    expect(apres.valeurSaisie).toBeUndefined();
+    expect('valeurSaisie' in apres).toBe(false);
+    expect(aEditionLocale(apres)).toBe(false);
+  });
+
+  it('une autre édition ne touche pas à la marque', () => {
+    const apres = appliquerEdition(collection(carte({ valeurMarchande: 40, valeurSaisie: true })), 'c1', { note: 'x' }).cartes[0]!;
+    expect(apres.valeurSaisie).toBe(true);
+    const auto = appliquerEdition(collection(carte({ valeurMarchande: 40 })), 'c1', { note: 'x' }).cartes[0]!;
+    expect(auto.valeurSaisie).toBeUndefined();
+  });
+
+  it('une valeur automatique (sans marque) n’est pas une édition locale', () => {
+    expect(aEditionLocale(carte({ valeurMarchande: 40 }))).toBe(false);
+  });
+
+  it('le stockage garde la marque seulement avec une valeur, et ignore une forme inattendue', () => {
+    const lu = (brut: Record<string, unknown>) => {
+      const r = analyserStockage({ version: VERSION_SCHEMA, cartes: [{ ...carte(), ...brut }] });
+      if (!r.ok) throw new Error(r.erreur);
+      return r.collection.cartes[0]!;
+    };
+    expect(lu({ valeurMarchande: 12, valeurSaisie: true }).valeurSaisie).toBe(true);
+    expect(lu({ valeurMarchande: null, valeurSaisie: true }).valeurSaisie).toBeUndefined();
+    expect(lu({ valeurMarchande: 12, valeurSaisie: 'oui' }).valeurSaisie).toBeUndefined();
+    expect(lu({ valeurMarchande: 12 }).valeurSaisie).toBeUndefined();
+  });
+});

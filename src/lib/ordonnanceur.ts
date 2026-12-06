@@ -17,7 +17,7 @@ import { PAUSE_LOTS_MS } from './reprise';
 import { CODE_VERIFICATION_HUMAINE } from './actions';
 import { PAS_ATTENTE_MS } from './ventes';
 import { CODES_ARRET, INTERVALLE_MS, type Horloge } from './file';
-import { VERSION_SCHEMA, aEditionLocale, avecImageLue, type Carte, type Collection } from './collection';
+import { VERSION_SCHEMA, aEditionLocale, aValeurSaisie, avecImageLue, type Carte, type Collection } from './collection';
 import { absenceDeVenteProuvee, absenceDeVenteRecente, analyserPage, analyserPrix, analyserTendance, type TendancePrix, sensDuPrix, type SensPrix, decrireForme, diagnosticStats, analyserStats, analyserVentes, type CarteLue, type StatsLues } from './lectureApi';
 
 /** Aucune reprise automatique avant ce délai après un arrêt (401, 403 ou 429 des pages et stats). Même durée que la pause des lots (`PAUSE_LOTS_MS`). */
@@ -703,8 +703,9 @@ export async function synchroniser(deps: DependancesSynchro): Promise<ResultatSy
       if (!luesCetteSynchro.has(c.id)) continue;
       if (!c.rarete || !etat.cardIds[c.id]) continue;
       const rec = etat.prix[c.id];
-      const saisieMain = c.valeurMarchande !== null && rec?.valeur !== c.valeurMarchande;
-      const aJour = c.valeurMarchande === null ? fraiche(rec) && rec.valeur === null && rec.v === 2 : fraiche(rec) && !saisieMain;
+      // Une valeur saisie à la main n'est jamais redemandée ; une valeur automatique suit son relevé (`alignerValeursAutomatiques`).
+      const saisieMain = aValeurSaisie(c);
+      const aJour = c.valeurMarchande === null ? fraiche(rec) && rec.valeur === null && rec.v === 2 : fraiche(rec);
       if (!saisieMain && !aJour) {
         (c.valeurMarchande === null ? absentes : perimees).push(c);
       }
@@ -729,7 +730,28 @@ export async function synchroniser(deps: DependancesSynchro): Promise<ResultatSy
     await deps.enregistrer(instantane(), etat);
   }
 
+  /**
+   * Valeurs automatiques remises sur leur dernier relevé (audit du 2026-12-06) : une valeur sans marque de saisie à la main suit le
+   * prix du marché, `null` compris. Rattrape les valeurs figées par l'ancienne règle (valeur d'un vieux relevé gardée après « aucune
+   * vente récente », puis prise pour une saisie). Aucune requête ; une carte sans relevé garde sa valeur.
+   */
+  function alignerValeursAutomatiques(): number {
+    let alignees = 0;
+    for (const [id, c] of parId) {
+      const r = etat.prix[id];
+      if (r === undefined || aValeurSaisie(c) || c.valeurMarchande === r.valeur) continue;
+      parId.set(id, { ...c, valeurMarchande: r.valeur });
+      alignees += 1;
+    }
+    return alignees;
+  }
+
   async function relevePrix(): Promise<void> {
+    const alignees = alignerValeursAutomatiques();
+    if (alignees > 0) {
+      journal(`${alignees} valeur(s) marchande(s) automatique(s) remise(s) sur le dernier prix relevé.`);
+      await deps.enregistrer(instantane(), etat);
+    }
     // Cartes sans prix (ou périmé) : 100 au plus par passage (Alexis, 2026-11-26, avant : sans plafond depuis le 2026-11-15).
     const plafond = deps.maxPrix ?? MAX_PRIX_PAR_PASSAGE;
     const retenues = candidatsPrix().slice(0, Math.max(0, plafond));
@@ -764,7 +786,9 @@ export async function synchroniser(deps: DependancesSynchro): Promise<ResultatSy
       const valeur = analyserPrix(r.json, carte.rarete as string, horloge.now());
       const tendance = analyserTendance(r.json, carte.rarete as string, horloge.now());
       const courante = parId.get(carte.id) as Carte;
-      const saisieMain = courante.valeurMarchande !== null && etat.prix[carte.id]?.valeur !== courante.valeurMarchande;
+      // Saisie à la main : seulement la valeur marquée par le joueur (2026-12-06). Avant, toute valeur différente du dernier relevé
+      // passait pour une saisie : une valeur restée d'un ancien relevé après « aucune vente récente » était figée pour toujours.
+      const saisieMain = aValeurSaisie(courante);
       const prouvee = valeur === null && sens === 'aucune-vente' && absenceDeVenteProuvee(r.json, carte.rarete as string);
       const recente = valeur === null && sens === 'aucune-vente' && !prouvee ? absenceDeVenteRecente(r.json, carte.rarete as string, horloge.now()) : undefined;
       const sansVente = prouvee || recente !== undefined;
@@ -772,6 +796,8 @@ export async function synchroniser(deps: DependancesSynchro): Promise<ResultatSy
       etat.prix[carte.id] = { valeur, releveLe: horloge.now(), v: 2, ...(tendance ? { tendance } : {}), ...(sansVente ? { sansVente: true } : {}), ...(ancienMax !== null ? { ancienMax } : {}) };
       if (valeur === null) {
         if (sens !== 'aucune-vente') journal(`Pas de valeur marchande pour « ${carte.titre} ».`);
+        // Plus de prix du marché : une valeur automatique devient inconnue (la carte passe « sans prix » si l'absence est prouvée).
+        if (!saisieMain && courante.valeurMarchande !== null) parId.set(carte.id, { ...courante, valeurMarchande: null });
       } else if (saisieMain) {
         if (valeur !== courante.valeurMarchande) {
           resultat.signalements.push({ idCarte: carte.id, saisie: courante.valeurMarchande as number, site: valeur });

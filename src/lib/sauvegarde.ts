@@ -1,7 +1,7 @@
 // Sauvegarde complète : un seul fichier pour transvaser les données saisies à la main d'un PC à l'autre.
 // Logique pure, sans `chrome.*`. Liste blanche : seuls les champs ci-dessous sont écrits dans le fichier ;
 // aucun secret (jeton, cookie, clé), aucun identifiant d'exemplaire du site, aucun cache ni état de synchro.
-import { analyserStockage, meilleureDescription, meilleurResume, MAX_CARTES, type Carte, type Collection } from './collection';
+import { aValeurSaisie, analyserStockage, meilleureDescription, meilleurResume, MAX_CARTES, type Carte, type Collection } from './collection';
 import { MAX_EVENEMENTS, validerEvenements, type EvenementVente } from './affluence';
 import { fusionnerAmisInitiaux, MODES_ETIQUETTES, modeEtiquettes, plafondDefausse, type Ami, type ModeEtiquettes, type Preferences } from './tri';
 import type { Registre } from './actions';
@@ -22,7 +22,7 @@ export type PolitiqueConflit = 'garder-ici' | 'remplacer';
 /** Champs d'une carte conservés dans la sauvegarde. */
 export type CarteSauvegardee = Pick<
   Carte,
-  'id' | 'titre' | 'rarete' | 'description' | 'resume' | 'quantite' | 'url' | 'favori' | 'prixCible' | 'note' | 'ami' | 'valeurMarchande' | 'choixFavori' | 'themesChoisis'
+  'id' | 'titre' | 'rarete' | 'description' | 'resume' | 'quantite' | 'url' | 'favori' | 'prixCible' | 'note' | 'ami' | 'valeurMarchande' | 'valeurSaisie' | 'choixFavori' | 'themesChoisis'
 >;
 
 export interface Sauvegarde {
@@ -66,6 +66,8 @@ const garderChamps = (c: Carte): CarteSauvegardee => ({
   note: c.note,
   ami: c.ami,
   valeurMarchande: c.valeurMarchande,
+  // Valeur saisie à la main (facultatif, 2026-12-06) : elle voyage avec la carte pour qu'aucun PC ne la remplace par un relevé.
+  ...(aValeurSaisie(c) ? { valeurSaisie: true as const } : {}),
   choixFavori: c.choixFavori ?? null,
   themesChoisis: c.themesChoisis ?? null,
 });
@@ -298,10 +300,15 @@ export function appliquerImport(locales: Donnees, s: Sauvegarde, politique: Poli
     }
     const k = classer(locale, sauvee);
     const prendEdition = k === 'completee' || (k === 'conflit' && remplacer);
-    // La valeur d'ici prime toujours : elle fixe le plafond de défausse, irréversible ; la synchro la tient à jour.
+    // La valeur d'ici prime toujours : elle fixe le plafond de défausse, irréversible ; la synchro la tient à jour. Sa marque de
+    // saisie à la main la suit (celle du fichier seulement si la valeur vient du fichier).
     const valeur = locale.valeurMarchande ?? sauvee.valeurMarchande;
+    const saisie = locale.valeurMarchande !== null ? aValeurSaisie(locale) : aValeurSaisie(sauvee);
+    const sansMarque: Carte = { ...locale };
+    delete sansMarque.valeurSaisie;
     parId.set(sauvee.id, {
-      ...locale,
+      ...sansMarque,
+      ...(saisie ? { valeurSaisie: true as const } : {}),
       ...(prendEdition
         ? { prixCible: sauvee.prixCible, note: sauvee.note, ami: sauvee.ami, choixFavori: sauvee.choixFavori ?? null, themesChoisis: sauvee.themesChoisis ?? null }
         : {}),
@@ -318,8 +325,8 @@ export function appliquerImport(locales: Donnees, s: Sauvegarde, politique: Poli
       const carte = parId.get(id);
       const ici = locales.synchro.etat?.prix[id];
       if (!carte || r.valeur === null || carte.valeurMarchande === r.valeur || (ici !== undefined && ici.releveLe >= r.releveLe)) continue;
-      const releveAuto = ici === undefined ? carte.valeurMarchande === null : carte.valeurMarchande === ici.valeur;
-      if (releveAuto) parId.set(id, { ...carte, valeurMarchande: r.valeur });
+      // Valeur automatique (sans marque de saisie, 2026-12-06) : elle suit le relevé le plus frais.
+      if (!aValeurSaisie(carte)) parId.set(id, { ...carte, valeurMarchande: r.valeur });
     }
   }
   if (parId.size > MAX_CARTES) return { ok: false, erreur: `La collection dépasserait ${MAX_CARTES} cartes.` };

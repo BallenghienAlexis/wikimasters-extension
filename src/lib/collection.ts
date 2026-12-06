@@ -40,13 +40,19 @@ export interface Carte {
   prixCible: number | null;
   note: string;
   ami: string | null;
-  // Moyenne du marché, relevée quand le joueur ouvre « Mettre aux enchères », ou saisie à la main.
+  // Valeur marchande : relevée par la synchro (prix du marché), ou saisie à la main dans la Collection.
   valeurMarchande: number | null;
+  // Vrai seulement si la valeur marchande a été saisie à la main (audit du 2026-12-06) : la synchro ne la remplace jamais et la carte
+  // n'est jamais retirée en silence. Absent = valeur automatique (relevé du marché, ou aucune) : la synchro la tient à jour, même à `null`.
+  valeurSaisie?: true;
 }
 
 /** Vrai si la carte porte une édition locale du joueur (jamais à perdre en silence). */
 export const aEditionLocale = (c: Carte): boolean =>
-  c.note !== '' || c.prixCible !== null || c.ami !== null || (c.choixFavori ?? null) !== null || (c.themesChoisis ?? null) !== null;
+  c.note !== '' || c.prixCible !== null || c.ami !== null || (c.choixFavori ?? null) !== null || (c.themesChoisis ?? null) !== null || c.valeurSaisie === true;
+
+/** Valeur marchande saisie à la main (jamais remplacée par la synchro) ; une valeur sans la marque est automatique. */
+export const aValeurSaisie = (c: Pick<Carte, 'valeurMarchande' | 'valeurSaisie'>): boolean => c.valeurSaisie === true && c.valeurMarchande !== null;
 
 /** Carte avec l’image lue sur le site à cet instant (une absence efface l’ancienne : le site fait foi). */
 export function avecImageLue(c: Carte, image: string | null | undefined): Carte {
@@ -69,8 +75,8 @@ export interface Collection {
 export type EditionCarte = Partial<Pick<Carte, 'prixCible' | 'note' | 'ami' | 'valeurMarchande' | 'choixFavori' | 'themesChoisis'>>;
 
 // Une carte lue sur le site : l'édition locale n'est présente que si la lecture la fournit.
-export type CarteLueSite = Omit<Carte, 'idsSite' | 'etiquettesSite' | 'prixCible' | 'note' | 'favori' | 'description' | 'ami' | 'valeurMarchande' | 'choixFavori' | 'themesChoisis'> &
-  EditionCarte & { favori?: boolean; description?: string };
+export type CarteLueSite = Omit<Carte, 'idsSite' | 'etiquettesSite' | 'prixCible' | 'note' | 'favori' | 'description' | 'ami' | 'valeurMarchande' | 'valeurSaisie' | 'choixFavori' | 'themesChoisis'> &
+  EditionCarte & { favori?: boolean; description?: string; valeurSaisie?: true };
 
 export type ResultatStockage = { ok: true; collection: Collection } | { ok: false; erreur: string };
 
@@ -96,7 +102,7 @@ function analyserCarte(brut: unknown, rang: number): CarteLue | string {
   const position = `Carte n° ${rang + 1}`;
   if (!estObjet(brut)) return `${position} : format invalide.`;
 
-  const { id, titre, rarete, description, resume, quantite, url, favori, prixCible, note, ami, valeurMarchande, idsSite, etiquettesSite, choixFavori, themesChoisis, image } = brut;
+  const { id, titre, rarete, description, resume, quantite, url, favori, prixCible, note, ami, valeurMarchande, valeurSaisie, idsSite, etiquettesSite, choixFavori, themesChoisis, image } = brut;
   if (typeof id !== 'string' || id.trim() === '') return `${position} : identifiant manquant.`;
   if (typeof titre !== 'string' || titre.trim() === '') return `${position} : titre manquant.`;
   if (titre.length > MAX_TITRE) return `${position} : titre trop long.`;
@@ -153,6 +159,8 @@ function analyserCarte(brut: unknown, rang: number): CarteLue | string {
   if (typeof resume === 'string' && resume.length <= MAX_NOTE) carte.resume = resume;
   if (ami !== undefined) carte.ami = ami as string | null;
   if (valeurMarchande !== undefined) carte.valeurMarchande = valeurMarchande as number | null;
+  // Marque de saisie à la main : seulement `true` avec une valeur ; toute autre forme est ignorée (valeur automatique).
+  if (valeurSaisie === true && typeof valeurMarchande === 'number') carte.valeurSaisie = true;
   return { carte, idsSite: ids, etiquettesSite: etiquettes };
 }
 
@@ -252,6 +260,7 @@ export function fusionnerCartesLues(collection: Collection, lues: CarteLueSite[]
       etiquettesSite: existante?.etiquettesSite ?? [],
       ami: existante?.ami ?? null,
       valeurMarchande: existante?.valeurMarchande ?? null,
+      ...(existante?.valeurSaisie === true ? { valeurSaisie: true as const } : {}),
       prixCible: existante?.prixCible ?? null,
       note: existante?.note ?? '',
       ...lue,
@@ -268,8 +277,16 @@ export function fusionnerCartesLues(collection: Collection, lues: CarteLueSite[]
 export function appliquerEdition(collection: Collection, id: string, edition: EditionCarte): Collection {
   return {
     ...collection,
-    cartes: collection.cartes.map((c) => (c.id === id ? { ...c, ...edition } : c)),
+    cartes: collection.cartes.map((c) => (c.id === id ? avecEdition(c, edition) : c)),
   };
+}
+
+/** Une valeur marchande tapée par le joueur est marquée « saisie » ; l'effacer la rend à la synchro (valeur automatique). */
+function avecEdition(c: Carte, edition: EditionCarte): Carte {
+  const carte: Carte = { ...c, ...edition };
+  if (!Object.hasOwn(edition, 'valeurMarchande')) return carte;
+  delete carte.valeurSaisie;
+  return carte.valeurMarchande === null ? carte : { ...carte, valeurSaisie: true };
 }
 
 // Si la carte est encore possédée, la prochaine lecture du site la rajoutera.

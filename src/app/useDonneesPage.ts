@@ -55,6 +55,8 @@ export function useDonneesPage() {
   const [blocage, setBlocage] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [cacheWiki, setCacheWiki] = useState<CacheWikipedia>(cacheVide);
+  // Vrai une fois le cache Wikipédia relu du stockage : avant, un cache vide ferait croire qu'aucune carte n'a été lue.
+  const [cacheWikiLu, setCacheWikiLu] = useState(false);
   const [cacheIA, setCacheIA] = useState<CacheIA>(cacheIAVide);
   // Thèmes appris des catégories Wikipédia : posés avant l’état, comme les autres surcouches.
   const [apprisEtat, setApprisEtat] = useState<EtatAppris>(etatApprisVide);
@@ -208,6 +210,7 @@ export function useDonneesPage() {
       definirTitresLusWikipedia(titresLusParWikipedia(c));
       definirCategoriesWikipedia(categoriesParTitre(c));
       setCacheWiki(c);
+      setCacheWikiLu(true);
     });
   }, []);
 
@@ -260,7 +263,7 @@ export function useDonneesPage() {
 
   return {
     collection, setCollection, chargee, setChargee, blocage, setBlocage, message, setMessage,
-    apprisEtat, appliquerApprisEtat, cacheWiki, appliquerCacheWiki, cacheIA, cacheIALu, appliquerCacheIA, preferences, setPreferences, preferencesLues, enregistrerLesPreferences,
+    apprisEtat, appliquerApprisEtat, cacheWiki, cacheWikiLu, appliquerCacheWiki, cacheIA, cacheIALu, appliquerCacheIA, preferences, setPreferences, preferencesLues, enregistrerLesPreferences,
     ventes, setVentes, etiquettesSite, registre, executionEnCours, registreIllisible, executionIllisible,
     stockageSynchroLu, relireStockageSynchro, noterVente, appliquer, editer,
   };

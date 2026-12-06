@@ -202,7 +202,7 @@ describe('prix repris d’un autre PC (2026-11-25)', () => {
     expect(r.donnees.collection.cartes[0]!.valeurMarchande).toBe(25);
   });
   it('une valeur saisie à la main ici n’est pas écrasée', () => {
-    const ici: Donnees = { ...donnees([carte('a', { valeurMarchande: 99 })]), synchro: synchroAvec({ a: { valeur: 10, releveLe: 1000 } }, 1000) };
+    const ici: Donnees = { ...donnees([carte('a', { valeurMarchande: 99, valeurSaisie: true })]), synchro: synchroAvec({ a: { valeur: 10, releveLe: 1000 } }, 1000) };
     const la: Donnees = { ...donnees([carte('a', { valeurMarchande: 25 })]), synchro: synchroAvec({ a: { valeur: 25, releveLe: Date.now() - 1000 } }, Date.now() - 1000) };
     const r = fusionnerFichiersPc(ici, [{ nom: 'pc-autre', texte: instantane(la, T3) }], 'pc-moi', {}, null);
     expect(r.donnees.collection.cartes[0]!.valeurMarchande).toBe(99);

@@ -139,6 +139,15 @@ describe('fusion', () => {
     expect(r.ok && r.donnees.collection.cartes.map((c) => c.valeurMarchande)).toEqual([7, 3]);
   });
 
+  it('la marque de saisie à la main voyage avec la valeur (audit du 2026-12-06)', () => {
+    const lue = lireSauvegarde(serialiserSauvegarde(creerSauvegarde(donnees([carte('a', { valeurMarchande: 9, valeurSaisie: true }), carte('b', { valeurMarchande: 4 })]), MAINTENANT)));
+    if (!lue.ok) throw new Error(lue.erreur);
+    expect(lue.sauvegarde.cartes.map((c) => c.valeurSaisie)).toEqual([true, undefined]);
+    // Valeur reprise du fichier : sa marque aussi. Valeur d'ici : sa propre marque (absente), jamais celle du fichier.
+    const r = appliquerImport(donnees([carte('a'), carte('b', { valeurMarchande: 3 })]), sauvee([carte('a', { valeurMarchande: 9, valeurSaisie: true }), carte('b', { valeurMarchande: 8, valeurSaisie: true })]), 'remplacer');
+    expect(r.ok && r.donnees.collection.cartes.map((c) => [c.valeurMarchande, c.valeurSaisie])).toEqual([[9, true], [3, undefined]]);
+  });
+
   it('« remplacer » ne touche jamais à la valeur marchande d’ici', () => {
     const s = sauvee([carte('a', { valeurMarchande: 3 })]);
     const r = appliquerImport(donnees([carte('a', { valeurMarchande: 50 })]), s, 'remplacer');

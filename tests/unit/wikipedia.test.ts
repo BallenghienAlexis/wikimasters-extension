@@ -3,7 +3,7 @@ import type { SignauxPage } from '../../src/lib/themes';
 import { verifierTitres, type Transport } from '../../src/app/verifierWikipedia';
 import { themesDeCarte, definirThemesWikipedia } from '../../src/lib/themes';
 import { creerPlanificateur } from '../../src/app/verifierWikipedia';
-import { cacheVide, lireEntiteWikidata, lireLibellesWikidata, signauxWikipedia, urlEntiteWikidata, lireReponse, lireReponseWikidata, themesDepuisWikidata, urlRequeteWikidata, themesDepuisCategories, titresAVerifier, urlRequete, urlRequeteHomonymie, lireHomonymie, themesDepuisHomonymie, validerCache, ajouterEntree, DUREE_CACHE_MS } from '../../src/lib/wikipedia';
+import { cacheVide, lireEntiteWikidata, lireLibellesWikidata, signauxWikipedia, urlEntiteWikidata, lireReponse, lireReponseWikidata, themesDepuisWikidata, urlRequeteWikidata, themesDepuisCategories, titresAReevaluer, titresAVerifier, urlRequete, urlRequeteHomonymie, lireHomonymie, themesDepuisHomonymie, validerCache, ajouterEntree, DUREE_CACHE_MS, VERSION_REGLES } from '../../src/lib/wikipedia';
 
 const page = (extra: object) => ({ query: { pages: [{ title: 'X', ...extra }] } });
 
@@ -122,6 +122,18 @@ describe('Wikidata', () => {
     const c = validerCache({ version: 1, entrees: { A: { themes: [], verifieLe: 1000, avecResume: true } } })!;
     expect(titresAVerifier(['A'], c, 2000)).toEqual(['A']);
     expect(titresAVerifier(['A'], ajouterEntree(c, 'A', [], 2000, true, SIG), 3000)).toEqual([]);
+  });
+});
+
+describe('réévaluation de la collection (audit du 2026-12-06)', () => {
+  it('relit les titres jamais lus ou lus avec des règles plus anciennes, jamais une entrée à jour, même périmée', () => {
+    let cache = ajouterEntree(cacheVide(), 'À jour', ['chat'], 1000, false, SIG);
+    cache = ajouterEntree(cache, 'Ancienne', ['chat'], 1000, false, SIG);
+    cache = { ...cache, entrees: { ...cache.entrees, Ancienne: { ...cache.entrees.Ancienne!, regles: VERSION_REGLES - 1 } } };
+    expect(titresAReevaluer(['À jour', 'Ancienne', 'Jamais lue', 'Ancienne'], cache)).toEqual(['Ancienne', 'Jamais lue']);
+    // La péremption de 30 jours ne fait pas partie de la réévaluation : elle reste à la file des cartes sans thème et de la liste.
+    expect(titresAVerifier(['À jour'], cache, 1000 + DUREE_CACHE_MS)).toEqual(['À jour']);
+    expect(titresAReevaluer(['À jour'], cache)).toEqual([]);
   });
 });
 
