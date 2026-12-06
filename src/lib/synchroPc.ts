@@ -203,8 +203,25 @@ export function sourcesDisponibles(fichiers: FichierPc[], monNom: string): Sourc
 }
 
 /**
+ * Date de l'état de ce PC pour le choix de la source au démarrage (2026-12-06) : la plus récente de la dernière sauvegarde notée
+ * dans sa mémoire (`dernierEnvoi`, une date illisible est ignorée) et de la date de son propre fichier dans le dossier (celui d'un
+ * autre PC ne compte jamais). Le fichier couvre une mémoire effacée ou une écriture de la mémoire perdue. `null` : ce PC n'a jamais
+ * écrit de sauvegarde lisible.
+ */
+export function dateEtatIci(dernierEnvoi: string | null, fichiers: FichierPc[], monNom: string): string | null {
+  const dates: number[] = [];
+  if (dernierEnvoi !== null && !Number.isNaN(Date.parse(dernierEnvoi))) dates.push(Date.parse(dernierEnvoi));
+  for (const f of fichiers) {
+    if (f.nom !== monNom || f.texte === FICHIER_TROP_GROS || f.texte.length > TAILLE_MAX_FICHIER_PC) continue;
+    const s = lireOk(f.texte);
+    if (s && !Number.isNaN(Date.parse(s.creeLe))) dates.push(Date.parse(s.creeLe));
+  }
+  return dates.length === 0 ? null : new Date(Math.max(...dates)).toISOString();
+}
+
+/**
  * PC proposé par défaut : le prioritaire s'il est présent (une seule fois), sinon le plus récent.
- * `ici` : date de la dernière sauvegarde écrite par ce PC (`null` s'il n'en a jamais écrit). Depuis le 2026-12-06 (audit des
+ * `ici` : date de la dernière sauvegarde écrite par ce PC (`dateEtatIci` ; `null` s'il n'en a jamais écrit, une date illisible vaut `null`). Depuis le 2026-12-06 (audit des
  * process), une sauvegarde qui n'est pas plus récente que celle de ce PC n'est jamais proposée, prioritaire compris : la source
  * fait foi et la reprise est automatique au bout de 20 s, si bien qu'un vieux fichier d'un PC qui ne tourne plus remplaçait la
  * collection à chaque démarrage (cartes vendues depuis remises, retrait des cartes disparues empêché). Rien de plus récent : `null`

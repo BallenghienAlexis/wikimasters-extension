@@ -15,7 +15,7 @@ import {
 } from '../lib/stockage';
 import { PC_PRIORITAIRE_INITIAL } from '../config/synchro';
 import type { Donnees } from '../lib/sauvegarde';
-import { aDesSaisies, empreinte, empreinteEdition, fusionnerFichiersPc, genererNomPc, instantane, INTERVALLE_ECRITURE_MS, INTERVALLE_LECTURE_MS, nomPcValide, sourceParDefaut, sourcesDisponibles, type FichierIgnore, type SourcePc } from '../lib/synchroPc';
+import { aDesSaisies, dateEtatIci, empreinte, empreinteEdition, fusionnerFichiersPc, genererNomPc, instantane, INTERVALLE_ECRITURE_MS, INTERVALLE_LECTURE_MS, nomPcValide, sourceParDefaut, sourcesDisponibles, type FichierIgnore, type SourcePc } from '../lib/synchroPc';
 import { autorisation, chargerDossier, choisirDossier, DossierIntrouvable, ecrireFichierPc, listerFichiersPc, oublierDossier, supprimerFichierPc, synchroPcDisponible, type Dossier } from './dossierPc';
 
 export type EtatSynchroPc = 'indisponible' | 'sans-dossier' | 'autorisation' | 'actif' | 'erreur';
@@ -54,6 +54,7 @@ export interface SynchroPc {
   etat: EtatSynchroPc;
   dossier: string | null;
   nomPc: string;
+  /** Date de la dernière sauvegarde écrite par ce PC dans le dossier : sert au choix de la source au démarrage (2026-12-06), donc jamais remise à `null` sans écriture. */
   dernierEnvoi: string | null;
   derniereLecture: string | null;
   pcVus: string[];
@@ -93,7 +94,7 @@ function lireMemoire(brut: Record<string, unknown> | null): Memoire {
   }
   return {
     nomPc: typeof brut.nomPc === 'string' && nomPcValide(brut.nomPc) ? brut.nomPc : genererNomPc(),
-    dernierEnvoi: typeof brut.dernierEnvoi === 'string' ? brut.dernierEnvoi : null,
+    dernierEnvoi: typeof brut.dernierEnvoi === 'string' && !Number.isNaN(Date.parse(brut.dernierEnvoi)) ? brut.dernierEnvoi : null,
     empreinte: typeof brut.empreinte === 'string' ? brut.empreinte : null,
     edition: typeof brut.edition === 'string' ? brut.edition : null,
     modifieLe: typeof brut.modifieLe === 'string' ? brut.modifieLe : null,
@@ -113,6 +114,8 @@ export function useSynchroPc(prete: boolean, onFusionnee: (donnees: Donnees) => 
   const avertissement = useRef<string | null>(null);
   const occupe = useRef(false);
   const derniereLectureMs = useRef(0);
+  /** « Synchroniser maintenant » : lève le délai d'écriture au prochain cycle sans effacer `dernierEnvoi`. */
+  const forcerEnvoi = useRef(false);
   const [vue, setVue] = useState({ etat: (synchroPcDisponible() ? 'sans-dossier' : 'indisponible') as EtatSynchroPc, nomDossier: null as string | null, derniereLecture: null as string | null, pcVus: [] as string[], ignores: [] as FichierIgnore[], erreur: null as string | null });
   const [nomPc, setNomPc] = useState(memoire.current.nomPc);
   const [dernierEnvoi, setDernierEnvoi] = useState<string | null>(null);
@@ -132,13 +135,14 @@ export function useSynchroPc(prete: boolean, onFusionnee: (donnees: Donnees) => 
     changerEtape({ etape: 'lecture' });
     try {
       if ((await chargerPhaseDemarrage()) === null) await enregistrerPhaseDemarrage('bloque');
-      const sources = sourcesDisponibles(await listerFichiersPc(d), memoire.current.nomPc);
+      const fichiers = await listerFichiersPc(d);
+      const sources = sourcesDisponibles(fichiers, memoire.current.nomPc);
       if (sources.length === 0) {
         // Aucun autre PC n'a encore écrit : rien à reprendre, on passe au site.
         await lancerEtapeSite();
         return;
       }
-      changerEtape({ etape: 'choix', sources, choisie: sourceParDefaut(sources, memoire.current.prioriteInitialeFaite ? null : PC_PRIORITAIRE_INITIAL, memoire.current.dernierEnvoi) });
+      changerEtape({ etape: 'choix', sources, choisie: sourceParDefaut(sources, memoire.current.prioriteInitialeFaite ? null : PC_PRIORITAIRE_INITIAL, dateEtatIci(memoire.current.dernierEnvoi, fichiers, memoire.current.nomPc)) });
     } catch (e) {
       demarrageLance.current = false;
       changerEtape({ etape: 'erreur', message: e instanceof Error ? e.message : 'Lecture du dossier impossible.', dossierPerdu: e instanceof DossierIntrouvable });
@@ -272,7 +276,8 @@ export function useSynchroPc(prete: boolean, onFusionnee: (donnees: Donnees) => 
       if ((m.edition !== null && edition !== m.edition) || (m.edition === null && m.modifieLe === null && aDesSaisies(donnees))) m.modifieLe = maintenant.toISOString();
       m.edition = edition;
       const texte = instantane(donnees, maintenant, m.modifieLe);
-      const peutEcrire = m.dernierEnvoi === null || maintenant.getTime() - Date.parse(m.dernierEnvoi) >= INTERVALLE_ECRITURE_MS;
+      const peutEcrire = forcerEnvoi.current || m.dernierEnvoi === null || maintenant.getTime() - Date.parse(m.dernierEnvoi) >= INTERVALLE_ECRITURE_MS;
+      forcerEnvoi.current = false;
       if (peutEcrire && empreinte(texte) !== m.empreinte) {
         await ecrireFichierPc(d, m.nomPc, texte);
         m.dernierEnvoi = maintenant.toISOString();
@@ -375,7 +380,8 @@ export function useSynchroPc(prete: boolean, onFusionnee: (donnees: Donnees) => 
     if (!nomPcValide(nom)) return false;
     const ancien = memoire.current.nomPc;
     if (dossier.current && ancien !== nom) void supprimerFichierPc(dossier.current, ancien);
-    memoire.current = { ...memoire.current, nomPc: nom, dernierEnvoi: null, empreinte: null };
+    // `dernierEnvoi` gardé (l'état de ce PC n'a pas changé) ; `empreinte` vide force l'écriture sous le nouveau nom au cycle suivant.
+    memoire.current = { ...memoire.current, nomPc: nom, empreinte: null };
     ecrireMemoire(memoire.current);
     setNomPc(nom);
     setDernierEnvoi(null);
@@ -391,7 +397,7 @@ export function useSynchroPc(prete: boolean, onFusionnee: (donnees: Donnees) => 
   };
   const maintenant = async (): Promise<void> => {
     derniereLectureMs.current = 0;
-    memoire.current.dernierEnvoi = null;
+    forcerEnvoi.current = true;
     await cycle();
   };
 
