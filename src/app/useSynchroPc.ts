@@ -54,7 +54,7 @@ export interface SynchroPc {
   etat: EtatSynchroPc;
   dossier: string | null;
   nomPc: string;
-  /** Date de la dernière sauvegarde écrite par ce PC dans le dossier : sert au choix de la source au démarrage (2026-12-06), donc jamais remise à `null` sans écriture. */
+  /** Date du dernier envoi, pour l'affichage (`null` : jamais, ou pas encore sous le nouveau nom après un renommage). */
   dernierEnvoi: string | null;
   derniereLecture: string | null;
   pcVus: string[];
@@ -69,6 +69,7 @@ export interface SynchroPc {
 
 interface Memoire {
   nomPc: string;
+  /** Date de la dernière sauvegarde écrite par ce PC dans le dossier : sert au choix de la source au démarrage (2026-12-06), donc jamais remise à `null` sans écriture. */
   dernierEnvoi: string | null;
   empreinte: string | null;
   /** Empreinte de ce que le joueur a saisi, au dernier cycle : un changement date `modifieLe`. */
@@ -380,8 +381,9 @@ export function useSynchroPc(prete: boolean, onFusionnee: (donnees: Donnees) => 
     if (!nomPcValide(nom)) return false;
     const ancien = memoire.current.nomPc;
     if (dossier.current && ancien !== nom) void supprimerFichierPc(dossier.current, ancien);
-    // `dernierEnvoi` gardé (l'état de ce PC n'a pas changé) ; `empreinte` vide force l'écriture sous le nouveau nom au cycle suivant.
+    // `dernierEnvoi` gardé (l'état de ce PC n'a pas changé) ; `empreinte` vide et `forcerEnvoi` font écrire le fichier sous le nouveau nom au cycle suivant, sans attendre le délai de 15 s.
     memoire.current = { ...memoire.current, nomPc: nom, empreinte: null };
+    forcerEnvoi.current = true;
     ecrireMemoire(memoire.current);
     setNomPc(nom);
     setDernierEnvoi(null);
