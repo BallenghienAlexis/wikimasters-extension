@@ -4,7 +4,7 @@
  * elle regroupe les verdicts `garder` déjà calculés par `verdictCarte` (thèmes existants, favoris, amis) et compare avec
  * la réévaluation précédente de la session. Aucune règle de garde n’est modifiée ici.
  */
-import type { Verdict } from './selectionLot'
+import { correspondAuFiltreGarde, FILTRE_GARDE_MOI, type Verdict } from './selectionLot'
 
 export type GroupeGarde = 'moi' | 'ami' | 'autre'
 
@@ -17,9 +17,33 @@ export const LIBELLES_GROUPE_GARDE: Readonly<Record<GroupeGarde, string>> = {
 /** Groupe d’une carte gardée, ou `null` si son verdict n’est pas « garder ». */
 export function groupeDeGarde(v: Verdict | undefined): GroupeGarde | null {
   if (!v || v.action !== 'garder') return null
-  if (v.code === 'favori' || v.code === 'theme-garde') return 'moi'
+  // Même règle que le filtre de la Collection (`correspondAuFiltreGarde`) : une seule définition de « pour moi ».
+  if (correspondAuFiltreGarde(v, FILTRE_GARDE_MOI)) return 'moi'
   if (v.code === 'ami') return 'ami'
   return 'autre'
+}
+
+/**
+ * Dernier instantané de la session, gardé en mémoire du module (jamais stocké) : il survit au démontage de l’onglet Lots,
+ * donc on peut changer un favori ou un thème ailleurs, revenir, et voir ce qui a bougé.
+ */
+let dernierInstantane: Readonly<Record<string, GroupeGarde>> | null = null
+
+/** Compare le bilan courant au dernier instantané de la session, puis le remplace. */
+export function reevaluerEtComparer(courant: Readonly<Record<string, GroupeGarde>>): Changements {
+  const c = changementsGardees(dernierInstantane, courant)
+  dernierInstantane = courant
+  return c
+}
+
+/** Mémorise un instantané sans comparer (première ouverture de la vue). */
+export function noterInstantane(courant: Readonly<Record<string, GroupeGarde>>): void {
+  if (dernierInstantane === null) dernierInstantane = courant
+}
+
+/** Remise à zéro (tests). */
+export function oublierInstantane(): void {
+  dernierInstantane = null
 }
 
 export interface BilanGardees {

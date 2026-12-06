@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Carte } from '../../src/lib/collection'
-import { bilanGardees, changementsGardees, groupeDeGarde } from '../../src/lib/reevaluationGardees'
+import { bilanGardees, changementsGardees, groupeDeGarde, noterInstantane, oublierInstantane, reevaluerEtComparer } from '../../src/lib/reevaluationGardees'
 import { verdictsDesCartes } from '../../src/lib/selectionLot'
 import { preferencesParDefaut } from '../../src/lib/tri'
 
@@ -31,5 +31,14 @@ describe('réévaluation des cartes gardées', () => {
     expect(changementsGardees(avant, apres)).toEqual({ nouvelles: 1, sorties: 0, deplacees: 1 })
     expect(changementsGardees(apres, {})).toEqual({ nouvelles: 0, sorties: 2, deplacees: 0 })
     expect(changementsGardees(null, apres)).toEqual({ nouvelles: 0, sorties: 0, deplacees: 0 })
+  })
+
+  it('garde le dernier instantané entre deux réévaluations (survit au démontage de l’onglet)', () => {
+    oublierInstantane()
+    const avant = bilanGardees(verdictsDesCartes([carte('a', { idsSite: null })], prefs)).instantane
+    noterInstantane(avant)
+    const apres = bilanGardees(verdictsDesCartes([carte('a', { favori: true })], prefs)).instantane
+    expect(reevaluerEtComparer(apres)).toEqual({ nouvelles: 0, sorties: 0, deplacees: 1 })
+    expect(reevaluerEtComparer(apres)).toEqual({ nouvelles: 0, sorties: 0, deplacees: 0 })
   })
 })

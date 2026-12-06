@@ -212,7 +212,9 @@ const PanneauApercuLot: React.FC<Props> = ({
   const [reevaluations, setReevaluations] = useState(0);
   const aCochesRegle = useMemo(() => [...choixBrut.values()].some((x) => x.origine === 'regle'), [choixBrut]);
   const verdicts = useMemo(
-    () => (aCochesRegle || verdictsDemandes || reevaluations < 0 ? verdictsDesCartes(collection.cartes, prefsVerdicts, sansPrixVerdicts) : null),
+    () => (aCochesRegle || verdictsDemandes ? verdictsDesCartes(collection.cartes, prefsVerdicts, sansPrixVerdicts) : null),
+    // `reevaluations` force un nouveau calcul (surcouches de thèmes globales : Wikipédia, IA, thèmes appris, hors de ces dépendances).
+    // eslint-disable-next-line react-hooks/exhaustive-deps
     [aCochesRegle, verdictsDemandes, reevaluations, collection.cartes, prefsVerdicts, sansPrixVerdicts],
   );
   const choix = useMemo(() => (verdicts ? retirerCochesPerimees(choixBrut, verdicts) : choixBrut), [choixBrut, verdicts]);

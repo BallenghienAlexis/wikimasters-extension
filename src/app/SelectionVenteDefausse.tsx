@@ -1,7 +1,7 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { detailDureeEnchere, observations, type EvenementVente } from '../lib/affluence';
 import { normaliser, type Carte } from '../lib/collection';
-import { bilanGardees, changementsGardees, groupeDeGarde, LIBELLES_GROUPE_GARDE, type BilanGardees, type Changements, type GroupeGarde } from '../lib/reevaluationGardees';
+import { bilanGardees, groupeDeGarde, LIBELLES_GROUPE_GARDE, noterInstantane, reevaluerEtComparer, type Changements, type GroupeGarde } from '../lib/reevaluationGardees';
 import { conseilLancement, estProposablePourDefausse, type Choix, type ChoixCarte, type Verdict } from '../lib/selectionLot';
 import { NB, CLASSE_BOUTON } from './apercuLot';
 import SectionRepliable from './SectionRepliable';
@@ -40,7 +40,7 @@ const SelectionVenteDefausse: React.FC<Props> = ({ cartes, choix, plafond, sansP
   const [vue, setVue] = useState<Vue>('defausser');
   const [recherche, setRecherche] = useState('');
   const [sousVue, setSousVue] = useState<SousVue>('toutes');
-  const [precedent, setPrecedent] = useState<BilanGardees['instantane'] | null>(null);
+  const [changements, setChangements] = useState<Changements | null>(null);
   const [affichees, setAffichees] = useState(PAS);
   const [maintenant] = useState(() => Date.now());
   // Calculé une seule fois : même instant et mêmes évènements pour toutes les lignes.
@@ -64,12 +64,14 @@ const SelectionVenteDefausse: React.FC<Props> = ({ cartes, choix, plafond, sansP
     return cartes;
   }, [cartes, proposables, vue, sousVue, recherche, verdicts, choix]);
   const bilan = useMemo(() => (verdicts ? bilanGardees(verdicts) : null), [verdicts]);
+  // Le bilan reflète déjà les thèmes et favoris courants (les verdicts se recalculent seuls) : on le compare au dernier instantané de la session.
+  useEffect(() => {
+    if (bilan) noterInstantane(bilan.instantane);
+  }, [bilan]);
   const reevaluer = (): void => {
-    // Le bilan affiché est celui d’avant ; la comparaison se fait au rendu suivant, quand les verdicts sont recalculés.
-    setPrecedent(bilan?.instantane ?? null);
     onReevaluerGardees?.();
+    if (bilan) setChangements(reevaluerEtComparer(bilan.instantane));
   };
-  const changements: Changements | null = precedent && bilan ? changementsGardees(precedent, bilan.instantane) : null;
 
   const ligne = (c: Carte): React.ReactNode => {
     const v = verdicts?.get(c.id);
@@ -191,9 +193,12 @@ const SelectionVenteDefausse: React.FC<Props> = ({ cartes, choix, plafond, sansP
           {bilan ? (
             <>
               <p className="mt-2" aria-live="polite">
-                {(Object.keys(LIBELLES_GROUPE_GARDE) as GroupeGarde[]).map((g) => `${LIBELLES_GROUPE_GARDE[g]} : ${bilan.groupes[g]}`).join(' · ')}
+                {(Object.keys(LIBELLES_GROUPE_GARDE) as GroupeGarde[]).map((g) => `${LIBELLES_GROUPE_GARDE[g]}${NB}: ${bilan.groupes[g]}`).join(' · ')}
                 {Object.keys(bilan.parAmi).length > 0 ? ` (${Object.entries(bilan.parAmi).map(([nom, n]) => `${nom} ${n}`).join(', ')})` : ''}.
               </p>
+              {Object.keys(bilan.autres).length > 0 && (
+                <p className="mt-1 text-muted">Autres raisons{NB}: {Object.entries(bilan.autres).map(([motif, n]) => `${motif} (${n})`).join(', ')}.</p>
+              )}
               {changements && (
                 <p className="mt-1 text-muted">
                   Depuis la réévaluation précédente : {changements.nouvelles} nouvelle(s), {changements.deplacees} déplacée(s), {changements.sorties} sortie(s). Aucune requête, rien n’est envoyé au site.
