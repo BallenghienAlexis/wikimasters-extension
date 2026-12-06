@@ -62,7 +62,7 @@ export function empreinte(texte: string): string {
 /**
  * Ce que le joueur a saisi (cartes éditées, réglages, ventes), sans les relevés du site ni la mémoire de synchro : un changement ici date une modification locale.
  * La valeur marchande n'y entre que saisie à la main (`valeurSaisie`), et seulement pour ces cartes : une valeur automatique qui suit un relevé ne date rien,
- * et l'empreinte (gardée dans la mémoire `synchroPc`) des cartes sans saisie reste celle d'avant la 1.7.3, donc la mise à jour ne date rien non plus.
+ * et l'empreinte (gardée dans la mémoire `synchroPc`) des cartes sans saisie reste celle d'avant la marque `valeurSaisie`, donc la mise à jour ne date rien non plus.
  */
 export function empreinteEdition(donnees: Donnees): string {
   return JSON.stringify({

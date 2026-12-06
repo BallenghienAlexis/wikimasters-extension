@@ -249,7 +249,7 @@ describe('valeur saisie à la main entre PC (revue du 2026-12-06)', () => {
   const lire = (p: Pc, nomAutre: string, texte: string): void => {
     const r = fusionnerFichiersPc(p.donnees, [{ nom: nomAutre, texte }], p.nom, {}, p.modifieLe);
     p.donnees = r.donnees;
-    p.edition = suivreDerniereSaisie(null, p.modifieLe, p.donnees, new Date(0)).edition;
+    p.edition = empreinteEdition(p.donnees);
   };
   const taper = (p: Pc, id: string, valeur: number | null): void => {
     p.donnees = { ...p.donnees, collection: appliquerEdition(p.donnees.collection, id, { valeurMarchande: valeur }) };
@@ -260,7 +260,7 @@ describe('valeur saisie à la main entre PC (revue du 2026-12-06)', () => {
     expect(aDesSaisies(donnees([carte('a', { valeurMarchande: 9 })]))).toBe(false);
     expect(aDesSaisies(donnees([carte('a', { valeurMarchande: 9, valeurSaisie: true })]))).toBe(true);
   });
-  it('empreinte d’édition : une valeur tapée la change, une valeur automatique non, et une carte sans saisie garde l’empreinte d’avant la 1.7.3', () => {
+  it('empreinte d’édition : une valeur tapée la change, une valeur automatique non, et une carte sans saisie garde l’empreinte d’avant la marque', () => {
     const d = donnees([carte('a', { valeurMarchande: 4 }), carte('b')]);
     const tapee: Donnees = { ...d, collection: appliquerEdition(d.collection, 'a', { valeurMarchande: 30 }) };
     expect(empreinteEdition(tapee)).not.toBe(empreinteEdition(d));
