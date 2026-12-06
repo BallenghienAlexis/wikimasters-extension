@@ -11,6 +11,11 @@ describe('diagnostic des prix dans le journal', () => {
     expect(estDiagnosticPrix('Page 3 lue')).toBe(false);
   });
 
+  it('retient aussi le retrait des cartes absentes du site, ou son refus par la garde (audit du 2026-12-06)', () => {
+    expect(estDiagnosticPrix('419 carte(s) absente(s) du site : trop pour un retrait automatique, collection locale inchangée.')).toBe(true);
+    expect(estDiagnosticPrix('Cartes absentes du site (vendues ou cédées) : 3 retirée(s), 1 gardée(s) sans lien avec le site.')).toBe(true);
+  });
+
   it('écrit le diagnostic au journal, sans rien d’autre', async () => {
     const ecrits: Array<{ titre: string; parametre: string | null }> = [];
     const ecrire = async (e: { titre: string; parametre: string | null }): Promise<void> => {

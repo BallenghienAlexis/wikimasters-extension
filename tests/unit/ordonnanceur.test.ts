@@ -375,6 +375,38 @@ describe('ordonnanceur — cartes disparues du site (vendues, défaussées)', ()
     expect(r.collection.cartes).toHaveLength(5);
   });
 
+  // Audit du 2026-12-06 : le site renvoie `totalUnique: null` ; la preuve par les cartes distinctes ne s'appliquait donc jamais
+  // et une collection gonflée (centaines de cartes vendues ou défaussées) n'était jamais nettoyée.
+  const sansTotalUnique = (base: (chemin: string) => ReponseApi, total: number) => (chemin: string): ReponseApi =>
+    chemin.startsWith('/api/my-collection/stats') ? { statut: 200, json: { total, totalUnique: null, tagOptions: [] } } : base(chemin);
+
+  it('site sans « totalUnique » : retire plus de 10 % quand les cartes lues sont presque toutes connues ici', async () => {
+    const locales = [...Array.from({ length: 40 }, (_, i) => sansEdition(i + 1)), carteLocale(41, { note: 'gardée' })];
+    const b = banc(sansTotalUnique(siteFictif(5), 5), collectionDe(locales), etatInitial());
+    const r = await synchroniser({ ...b.deps, maxPrix: 0 });
+    expect(r.complete).toBe(true);
+    expect(r.collection.cartes.map((c) => c.id)).toEqual([1, 2, 3, 4, 5, 41].map(idCarte));
+    expect(r.collection.cartes.find((c) => c.id === idCarte(41))?.idsSite).toBeNull();
+    expect(b.journal.join('\n')).toMatch(/35 retirée\(s\), 1 gardée\(s\)/);
+  });
+
+  it('site sans « totalUnique » : aucune carte lue connue ici (changement de forme probable), la garde des 10 % reste', async () => {
+    const locales = Array.from({ length: 40 }, (_, i) => sansEdition(i + 101));
+    const b = banc(sansTotalUnique(siteFictif(5), 5), collectionDe(locales), etatInitial());
+    const r = await synchroniser({ ...b.deps, maxPrix: 0 });
+    expect(r.collection.cartes).toHaveLength(45);
+    expect(b.journal.join('\n')).toMatch(/40 carte\(s\) absente\(s\) du site : trop pour un retrait automatique/);
+  });
+
+  it('site sans « totalUnique » : moins de 90 % des cartes lues connues ici, la garde des 10 % reste', async () => {
+    // 10 cartes lues dont 8 connues (80 %) ; 30 cartes locales absentes.
+    const locales = [...Array.from({ length: 8 }, (_, i) => sansEdition(i + 1)), ...Array.from({ length: 30 }, (_, i) => sansEdition(i + 101))];
+    const b = banc(sansTotalUnique(siteFictif(10), 10), collectionDe(locales), etatInitial());
+    const r = await synchroniser({ ...b.deps, maxPrix: 0 });
+    expect(r.collection.cartes).toHaveLength(40);
+    expect(b.journal.join('\n')).toMatch(/trop pour un retrait automatique/);
+  });
+
   it('un décalage de pagination (ligne répétée) ne fait rien retirer ni conclure trop tôt', async () => {
     // 100 exemplaires annoncés ; la page 1 répète la dernière ligne de la page 0 puis s’arrête avant la fin réelle.
     const tous = Array.from({ length: 100 }, (_, i) => exemplaire(i + 1));
@@ -1055,6 +1087,15 @@ describe('ordonnanceur — critère 4 : cadence et arrêts', () => {
     expect(r.issue).toBe('termine');
     expect(r.complete).toBe(false);
     expect(r.etat.derniereComplete).toBeNull();
+  });
+
+  it('une lecture incomplète garde la date de la dernière lecture complète (elle ne l’efface plus)', async () => {
+    const site = siteFictif(4);
+    const etat = { ...etatInitial(), derniereComplete: T0 - JOUR };
+    const b = banc((chemin, n) => (n === 2 ? { statut: 500, json: null } : site(chemin)), collectionDe([]), etat);
+    const r = await synchroniser({ ...b.deps, maxPrix: 0 });
+    expect(r.complete).toBe(false);
+    expect(r.etat.derniereComplete).toBe(T0 - JOUR);
   });
 
   it('des échecs sautés, séparés ou non par des lectures réussies, laissent la synchro aller au bout', async () => {
