@@ -220,7 +220,7 @@ export function useSynchroPc(prete: boolean, onFusionnee: (donnees: Donnees) => 
     }
     const etat = await chargerEtatSynchro().catch(() => null);
     // Fin de lecture : lecture complète, ou synchro terminée après la demande même si la lecture n'était pas « propre »
-    // (`derniereComplete` reste alors nul ; la fenêtre restait bloquée, 2026-11-26).
+    // (`derniereComplete` n'avance pas alors ; la fenêtre restait bloquée, 2026-11-26).
     const derniere = await chargerDerniereSynchro().catch(() => null);
     if ((etat?.derniereComplete != null && etat.derniereComplete >= debutSite.current) || (derniere !== null && derniere >= debutSite.current)) {
       await sauvegarderEtTerminer();

@@ -545,8 +545,9 @@ export async function synchroniser(deps: DependancesSynchro): Promise<ResultatSy
     // d’exemplaires déjà vérifié. Alors les cartes absentes ne sont plus sur le site (défausses massives, vieille
     // sauvegarde reprise d’un autre PC) et le retrait n’est pas limité à 10 %.
     // Le site renvoie `totalUnique: null` (relevé du 2026-12-06) : la preuve se fait alors par les identifiants. La lecture est déjà
-    // propre (exemplaires distincts lus = total annoncé, stats et première page inchangées) ; il reste à écarter un changement de forme
-    // des identifiants, seul cas où un retrait massif serait faux : au moins 90 % des cartes lues doivent déjà être connues ici.
+    // propre (exemplaires distincts lus = total annoncé, stats et première page inchangées) ; il reste un garde-fou contre un changement
+    // de forme des identifiants : au moins 90 % des cartes lues doivent déjà être connues ici. Il retarde le retrait d'une synchro, sans
+    // l'empêcher (les cartes à la nouvelle forme sont alors connues) ; les cartes éditées restent gardées, le reste se relit.
     const connues = [...vus].filter((id) => idsAuDepart.has(id)).length;
     const etatProuve = totalUnique !== null ? vus.size === totalUnique : vus.size > 0 && connues >= PART_CONNUES_PREUVE * vus.size;
     if (!etatProuve && absentes.length > Math.max(MAX_RETRAITS_MIN, Math.floor(parId.size * 0.1))) {

@@ -505,13 +505,16 @@ export const transportSite = async (chemin: string): Promise<ReponseApi> => {
   }
 };
 
-/** Messages de diagnostic des prix gardés dans le journal (titre, rang et délai seulement : ni identifiant, ni corps de réponse, ni jeton). */
-export const estDiagnosticPrix = (message: string): boolean => /^(Prix indisponible|Prix reporté|Prix : |Aucune vente enregistrée|Diagnostic prix|Pause de|Contrôle de session|Ventes :|Échec |Synchro incomplète|\d+ carte\(s\) absente\(s\) du site|Cartes absentes du site)/.test(message);
+/**
+ * Messages de l'ordonnanceur gardés dans le journal : diagnostics des prix (titre, rang et délai), synchro incomplète, retrait des
+ * cartes disparues ou son refus par la garde (comptes seulement). Jamais d'identifiant, de corps de réponse ni de jeton.
+ */
+export const estDiagnosticJournal = (message: string): boolean => /^(Prix indisponible|Prix reporté|Prix : |Aucune vente enregistrée|Diagnostic prix|Pause de|Contrôle de session|Ventes :|Échec |Synchro incomplète|\d+ carte\(s\) absente\(s\) du site|Cartes absentes du site)/.test(message);
 
 let fileJournal: Promise<void> = Promise.resolve();
-/** Écrit les diagnostics de prix dans le journal, un à la fois ; une erreur d’écriture est sans effet. */
+/** Écrit ces diagnostics dans le journal, un à la fois ; une erreur d’écriture est sans effet. */
 export function journaliserDiagnostic(message: string, ecrire: (e: EvenementSynchro) => Promise<void> = ecrireEvenementJournal): void {
-  if (!estDiagnosticPrix(message)) return;
+  if (!estDiagnosticJournal(message)) return;
   const refus = /^(Prix indisponible|Prix reporté|Prix : le site répond|Diagnostic prix|Contrôle de session en échec|Échec |Synchro incomplète|\d+ carte\(s\) absente\(s\) du site)/.test(message);
   const titre = /carte\(s\) absente\(s\) du site|^Cartes absentes du site/.test(message) ? 'Synchronisation automatique : cartes disparues' : 'Synchronisation automatique : prix';
   fileJournal = fileJournal.then(() => ecrire({ titre, parametre: message.slice(0, 300), resultat: refus ? 'interrompue' : 'reussie', codeHttp: null })).catch(() => undefined);

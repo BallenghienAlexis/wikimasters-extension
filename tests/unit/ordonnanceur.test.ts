@@ -398,6 +398,13 @@ describe('ordonnanceur — cartes disparues du site (vendues, défaussées)', ()
     expect(b.journal.join('\n')).toMatch(/40 carte\(s\) absente\(s\) du site : trop pour un retrait automatique/);
   });
 
+  it('site sans « totalUnique » : 9 cartes lues sur 10 connues ici (90 % pile) suffisent à la preuve', async () => {
+    const locales = [...Array.from({ length: 9 }, (_, i) => sansEdition(i + 1)), ...Array.from({ length: 30 }, (_, i) => sansEdition(i + 101))];
+    const b = banc(sansTotalUnique(siteFictif(10), 10), collectionDe(locales), etatInitial());
+    const r = await synchroniser({ ...b.deps, maxPrix: 0 });
+    expect(r.collection.cartes).toHaveLength(10);
+  });
+
   it('site sans « totalUnique » : moins de 90 % des cartes lues connues ici, la garde des 10 % reste', async () => {
     // 10 cartes lues dont 8 connues (80 %) ; 30 cartes locales absentes.
     const locales = [...Array.from({ length: 8 }, (_, i) => sansEdition(i + 1)), ...Array.from({ length: 30 }, (_, i) => sansEdition(i + 101))];
