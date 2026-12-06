@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { detailDureeEnchere, observations, type EvenementVente } from '../lib/affluence';
 import { normaliser, type Carte } from '../lib/collection';
+import { bilanGardees, changementsGardees, groupeDeGarde, LIBELLES_GROUPE_GARDE, type BilanGardees, type Changements, type GroupeGarde } from '../lib/reevaluationGardees';
 import { conseilLancement, estProposablePourDefausse, type Choix, type ChoixCarte, type Verdict } from '../lib/selectionLot';
 import { NB, CLASSE_BOUTON } from './apercuLot';
 import SectionRepliable from './SectionRepliable';
@@ -18,6 +19,8 @@ interface Props {
   verdicts?: ReadonlyMap<string, Verdict>;
   /** Demande le calcul des verdicts (paresseux : coûteux sur une grosse collection). */
   onVoirVerdicts?: () => void;
+  /** Recalcule les verdicts depuis les thèmes et favoris courants (aucune requête). */
+  onReevaluerGardees?: () => void;
   onChoisir: (idCarte: string, choix: ChoixCarte, exemplaires: number) => void;
   /** Pré-coche selon les règles (recalculée à chaque fois). */
   onPrecocher: () => void;
@@ -28,13 +31,16 @@ interface Props {
 
 const PAS = 30;
 type Vue = 'defausser' | 'vendre' | 'gardees' | 'toutes';
+type SousVue = 'toutes' | GroupeGarde;
 
 const LIBELLES_CHOIX: Record<ChoixCarte, string> = { aucun: 'Rien', vendre: 'Enchère', defausser: 'Défausser' };
 
 /** Choix des cartes à défausser ou à mettre aux enchères : listes courtes par vue, un motif bref et trois boutons par carte. Rien n’est envoyé ici. */
-const SelectionVenteDefausse: React.FC<Props> = ({ cartes, choix, plafond, sansPrix, resumeSansPrix, verdicts, onVoirVerdicts, onChoisir, onPrecocher, onVider, ventes }) => {
+const SelectionVenteDefausse: React.FC<Props> = ({ cartes, choix, plafond, sansPrix, resumeSansPrix, verdicts, onVoirVerdicts, onReevaluerGardees, onChoisir, onPrecocher, onVider, ventes }) => {
   const [vue, setVue] = useState<Vue>('defausser');
   const [recherche, setRecherche] = useState('');
+  const [sousVue, setSousVue] = useState<SousVue>('toutes');
+  const [precedent, setPrecedent] = useState<BilanGardees['instantane'] | null>(null);
   const [affichees, setAffichees] = useState(PAS);
   const [maintenant] = useState(() => Date.now());
   // Calculé une seule fois : même instant et mêmes évènements pour toutes les lignes.
@@ -54,9 +60,16 @@ const SelectionVenteDefausse: React.FC<Props> = ({ cartes, choix, plafond, sansP
     if (q !== '') return cartes.filter((c) => normaliser(c.titre).includes(q));
     if (vue === 'defausser') return proposables.filter((c) => choix.get(c.id)?.choix === 'defausser');
     if (vue === 'vendre') return proposables.filter((c) => choix.get(c.id)?.choix === 'vendre');
-    if (vue === 'gardees') return cartes.filter((c) => verdicts?.get(c.id)?.action === 'garder');
+    if (vue === 'gardees') return cartes.filter((c) => (sousVue === 'toutes' ? verdicts?.get(c.id)?.action === 'garder' : groupeDeGarde(verdicts?.get(c.id)) === sousVue));
     return cartes;
-  }, [cartes, proposables, vue, recherche, verdicts, choix]);
+  }, [cartes, proposables, vue, sousVue, recherche, verdicts, choix]);
+  const bilan = useMemo(() => (verdicts ? bilanGardees(verdicts) : null), [verdicts]);
+  const reevaluer = (): void => {
+    // Le bilan affiché est celui d’avant ; la comparaison se fait au rendu suivant, quand les verdicts sont recalculés.
+    setPrecedent(bilan?.instantane ?? null);
+    onReevaluerGardees?.();
+  };
+  const changements: Changements | null = precedent && bilan ? changementsGardees(precedent, bilan.instantane) : null;
 
   const ligne = (c: Carte): React.ReactNode => {
     const v = verdicts?.get(c.id);
@@ -170,6 +183,35 @@ const SelectionVenteDefausse: React.FC<Props> = ({ cartes, choix, plafond, sansP
         {onglet('gardees', 'Gardées', verdicts ? nbGardees : null)}
         {onglet('toutes', 'Toutes', cartes.length)}
       </div>
+      {vue === 'gardees' && recherche === '' && (
+        <div className="mt-2 text-sm" data-testid="reevaluation-gardees">
+          <button type="button" className={`${CLASSE_BOUTON} border-muted`} onClick={reevaluer}>
+            Réévaluer les cartes gardées
+          </button>
+          {bilan ? (
+            <>
+              <p className="mt-2" aria-live="polite">
+                {(Object.keys(LIBELLES_GROUPE_GARDE) as GroupeGarde[]).map((g) => `${LIBELLES_GROUPE_GARDE[g]} : ${bilan.groupes[g]}`).join(' · ')}
+                {Object.keys(bilan.parAmi).length > 0 ? ` (${Object.entries(bilan.parAmi).map(([nom, n]) => `${nom} ${n}`).join(', ')})` : ''}.
+              </p>
+              {changements && (
+                <p className="mt-1 text-muted">
+                  Depuis la réévaluation précédente : {changements.nouvelles} nouvelle(s), {changements.deplacees} déplacée(s), {changements.sorties} sortie(s). Aucune requête, rien n’est envoyé au site.
+                </p>
+              )}
+              <div className="mt-2 flex flex-wrap gap-2" role="group" aria-label="Groupe de cartes gardées">
+                {(['toutes', 'moi', 'ami', 'autre'] as const).map((g) => (
+                  <button key={g} type="button" aria-pressed={sousVue === g} className={`${CLASSE_BOUTON} ${sousVue === g ? 'border-paper font-semibold' : 'border-line'}`} onClick={() => { setSousVue(g); setAffichees(PAS); }}>
+                    {g === 'toutes' ? 'Toutes' : LIBELLES_GROUPE_GARDE[g]}{g === 'toutes' ? '' : `${NB}(${bilan.groupes[g]})`}
+                  </button>
+                ))}
+              </div>
+            </>
+          ) : (
+            <p className="mt-2 text-muted">Calcul en cours…</p>
+          )}
+        </div>
+      )}
       <label className="mt-2 flex flex-col gap-1 text-sm">
         <span className="sr-only">Chercher une carte</span>
         <input
