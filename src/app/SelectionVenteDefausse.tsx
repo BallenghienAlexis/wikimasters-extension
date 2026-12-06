@@ -201,7 +201,7 @@ const SelectionVenteDefausse: React.FC<Props> = ({ cartes, choix, plafond, sansP
               )}
               {changements && (
                 <p className="mt-1 text-muted">
-                  Depuis la réévaluation précédente : {changements.nouvelles} nouvelle(s), {changements.deplacees} déplacée(s), {changements.sorties} sortie(s). Aucune requête, rien n’est envoyé au site.
+                  Depuis la réévaluation précédente{NB}: {changements.nouvelles} nouvelle(s), {changements.deplacees} déplacée(s), {changements.sorties} sortie(s). Aucune requête, rien n’est envoyé au site.
                 </p>
               )}
               <div className="mt-2 flex flex-wrap gap-2" role="group" aria-label="Groupe de cartes gardées">
