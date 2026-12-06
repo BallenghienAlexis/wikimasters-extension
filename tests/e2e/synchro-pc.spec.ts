@@ -77,8 +77,8 @@ test('démarrage : une sauvegarde d’un autre PC plus ancienne que celle de ce 
     const flux = await fichier.createWritable();
     await flux.write(ancien);
     await flux.close();
-    const { synchroPc } = await chrome.storage.local.get('synchroPc');
-    await chrome.storage.local.set({ synchroPc: { ...synchroPc, dernierEnvoi: null }, demarragePc: 'bloque' });
+    const memoire = (await chrome.storage.local.get('synchroPc')).synchroPc as Record<string, unknown>;
+    await chrome.storage.local.set({ synchroPc: { ...memoire, dernierEnvoi: null }, demarragePc: 'bloque' });
   });
   await page.reload();
   const popup = page.getByTestId('popup-demarrage');
