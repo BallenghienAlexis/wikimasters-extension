@@ -59,6 +59,34 @@ test('démarrage obligatoire : la fenêtre bloque, puis écrit le fichier de ce 
   await expect.poll(() => page.evaluate(() => chrome.storage.local.get('demarragePc').then((v) => v.demarragePc))).toBe('pret');
 });
 
+test('démarrage : une sauvegarde d’un autre PC plus ancienne que celle de ce PC n’est pas proposée par défaut (2026-12-06)', async ({ pageCollection: page }) => {
+  await preparer(page);
+  await page.getByRole('button', { name: 'Choisir le dossier' }).click();
+  await expect(page.getByTestId('etat-synchro-pc')).not.toContainText('Dernier envoi : jamais');
+  // Fichier d’un autre PC : copie de celui de ce PC, datée d’avant (vieux PC qui ne tourne plus). Mémoire de ce PC sans date d’envoi
+  // (effacée) : c’est le fichier de ce PC dans le dossier qui date son état. Puis nouveau démarrage.
+  await page.evaluate(async () => {
+    const racine = await navigator.storage.getDirectory();
+    const dossier = await racine.getDirectoryHandle('wm-sync-test');
+    let texte = '';
+    for await (const e of (dossier as unknown as { values(): AsyncIterable<FileSystemHandle> }).values()) {
+      if (e.kind === 'file' && /^wm-sync-pc-[a-z0-9]{4}\.json$/.test(e.name)) texte = await (await (e as FileSystemFileHandle).getFile()).text();
+    }
+    const ancien = JSON.stringify({ ...JSON.parse(texte), creeLe: '2026-01-01T10:00:00.000Z' });
+    const fichier = await dossier.getFileHandle('wm-sync-pc-autr.json', { create: true });
+    const flux = await fichier.createWritable();
+    await flux.write(ancien);
+    await flux.close();
+    const memoire = (await chrome.storage.local.get('synchroPc')).synchroPc as Record<string, unknown>;
+    await chrome.storage.local.set({ synchroPc: { ...memoire, dernierEnvoi: null }, demarragePc: 'bloque' });
+  });
+  await page.reload();
+  const popup = page.getByTestId('popup-demarrage');
+  await expect(popup.getByRole('radio', { name: /pc-autr/ })).toBeVisible({ timeout: 15_000 });
+  await expect(popup.getByRole('radio', { name: /^Ne rien reprendre/ })).toBeChecked();
+  await expect(popup.getByRole('radio', { name: /pc-autr/ })).not.toBeChecked();
+});
+
 test('SC-006 : autorisation retirée, « Autoriser à nouveau » rétablit la synchro', async ({ pageCollection: page }) => {
   await preparer(page);
   await page.getByRole('button', { name: 'Choisir le dossier' }).click();

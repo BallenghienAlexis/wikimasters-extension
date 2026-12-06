@@ -6,7 +6,7 @@ import { cacheIAVide } from '../../src/lib/classificationIA';
 import { etatApprisVide } from '../../src/lib/themesAppris';
 import { etatInitial } from '../../src/lib/ordonnanceur';
 import type { DonneesSynchro } from '../../src/lib/sauvegardeSynchro';
-import { sourceParDefaut, sourcesDisponibles, aDesSaisies, empreinte, empreinteEdition, fusionnerFichiersPc, genererNomPc, instantane, nomFichierPc, nomPcDeFichier, nomPcValide } from '../../src/lib/synchroPc';
+import { dateEtatIci, sourceParDefaut, sourcesDisponibles, aDesSaisies, empreinte, empreinteEdition, fusionnerFichiersPc, genererNomPc, instantane, nomFichierPc, nomPcDeFichier, nomPcValide } from '../../src/lib/synchroPc';
 
 const carte = (id: string, plus: Partial<Carte> = {}): Carte => ({
   id, titre: `Carte ${id}`, rarete: null, description: '', quantite: 1, url: null, favori: false,
@@ -224,6 +224,44 @@ describe('choix de la source au démarrage (2026-11-25)', () => {
     expect(sourceParDefaut(sources, null)).toBe('pc-pxj8');
     expect(sourceParDefaut(sources, 'pc-absent')).toBe('pc-pxj8');
     expect(sourceParDefaut([], 'pc-5e2o')).toBeNull();
+  });
+  it('ne propose jamais par défaut une sauvegarde plus ancienne que l’état de ce PC, même le prioritaire (2026-12-06)', () => {
+    const sources = sourcesDisponibles([fichier('pc-5e2o', 'x', T1), fichier('pc-autre', 'y', T2)], 'pc-moi');
+    // Ce PC a écrit sa dernière sauvegarde après les deux autres : rien n’est repris par défaut.
+    expect(sourceParDefaut(sources, 'pc-5e2o', T3.toISOString())).toBeNull();
+    expect(sourceParDefaut(sources, null, T3.toISOString())).toBeNull();
+    // Égalité : l’autre PC n’est pas plus récent.
+    expect(sourceParDefaut(sources, null, T2.toISOString())).toBeNull();
+  });
+  it('propose la plus récente des sauvegardes plus récentes que ce PC, le prioritaire seulement s’il l’est aussi', () => {
+    const sources = sourcesDisponibles([fichier('pc-5e2o', 'x', T1), fichier('pc-autre', 'y', T3)], 'pc-moi');
+    expect(sourceParDefaut(sources, null, T2.toISOString())).toBe('pc-autre');
+    // Prioritaire plus ancien que ce PC : la source plus récente est proposée à sa place.
+    expect(sourceParDefaut(sources, 'pc-5e2o', T2.toISOString())).toBe('pc-autre');
+    // Prioritaire plus récent que ce PC : il reste proposé (une seule fois, géré par l’appelant).
+    expect(sourceParDefaut(sources, 'pc-5e2o', new Date(T1.getTime() - 1000).toISOString())).toBe('pc-5e2o');
+  });
+  it('un PC qui n’a jamais écrit sa sauvegarde garde le choix d’avant (prioritaire, sinon le plus récent)', () => {
+    const sources = sourcesDisponibles([fichier('pc-5e2o', 'x', T1), fichier('pc-autre', 'y', T3)], 'pc-moi');
+    expect(sourceParDefaut(sources, 'pc-5e2o', null)).toBe('pc-5e2o');
+    expect(sourceParDefaut(sources, null, null)).toBe('pc-autre');
+  });
+  it('date de l’état de ce PC : la plus récente de sa mémoire et de son propre fichier du dossier', () => {
+    const fichiers = [fichier('pc-moi', 'z', T2), fichier('pc-autre', 'y', T3)];
+    // Mémoire effacée ou perdue : le fichier de ce PC dans le dossier fait foi (jamais celui d’un autre PC).
+    expect(dateEtatIci(null, fichiers, 'pc-moi')).toBe(T2.toISOString());
+    expect(dateEtatIci(T1.toISOString(), fichiers, 'pc-moi')).toBe(T2.toISOString());
+    expect(dateEtatIci(T3.toISOString(), fichiers, 'pc-moi')).toBe(T3.toISOString());
+    // Date illisible dans la mémoire : ignorée.
+    expect(dateEtatIci('pas une date', fichiers, 'pc-moi')).toBe(T2.toISOString());
+    // Aucun fichier de ce PC ni mémoire : PC neuf.
+    expect(dateEtatIci(null, [fichier('pc-autre', 'y', T3)], 'pc-moi')).toBeNull();
+    expect(dateEtatIci('pas une date', [], 'pc-moi')).toBeNull();
+  });
+  it('mémoire de ce PC effacée mais son fichier plus récent dans le dossier : rien n’est repris par défaut', () => {
+    const fichiers = [fichier('pc-5e2o', 'x', T1), fichier('pc-moi', 'z', T3)];
+    const sources = sourcesDisponibles(fichiers, 'pc-moi');
+    expect(sourceParDefaut(sources, null, dateEtatIci(null, fichiers, 'pc-moi'))).toBeNull();
   });
   it('la source qui fait foi l’emporte même si les saisies d’ici sont plus récentes', () => {
     const locales = donnees([carte('a', { note: 'ici' })]);
