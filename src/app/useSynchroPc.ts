@@ -15,7 +15,7 @@ import {
 } from '../lib/stockage';
 import { PC_PRIORITAIRE_INITIAL } from '../config/synchro';
 import type { Donnees } from '../lib/sauvegarde';
-import { aDesSaisies, dateEtatIci, empreinte, empreinteEdition, fusionnerFichiersPc, genererNomPc, instantane, INTERVALLE_ECRITURE_MS, INTERVALLE_LECTURE_MS, nomPcValide, sourceParDefaut, sourcesDisponibles, type FichierIgnore, type SourcePc } from '../lib/synchroPc';
+import { dateEtatIci, empreinte, empreinteEdition, fusionnerFichiersPc, genererNomPc, instantane, INTERVALLE_ECRITURE_MS, INTERVALLE_LECTURE_MS, nomPcValide, sourceParDefaut, sourcesDisponibles, suivreDerniereSaisie, type FichierIgnore, type SourcePc } from '../lib/synchroPc';
 import { autorisation, chargerDossier, choisirDossier, DossierIntrouvable, ecrireFichierPc, listerFichiersPc, oublierDossier, supprimerFichierPc, synchroPcDisponible, type Dossier } from './dossierPc';
 
 export type EtatSynchroPc = 'indisponible' | 'sans-dossier' | 'autorisation' | 'actif' | 'erreur';
@@ -273,8 +273,9 @@ export function useSynchroPc(prete: boolean, onFusionnee: (donnees: Donnees) => 
       const maintenant = new Date();
       // 1. Envoi de ce PC (au plus toutes les 15 s, et seulement si le contenu a changé).
       let donnees = await lireDonneesSauvegarde();
-      const edition = empreinteEdition(donnees);
-      if ((m.edition !== null && edition !== m.edition) || (m.edition === null && m.modifieLe === null && aDesSaisies(donnees))) m.modifieLe = maintenant.toISOString();
+      const suivi = suivreDerniereSaisie(m.edition, m.modifieLe, donnees, maintenant);
+      const edition = suivi.edition;
+      m.modifieLe = suivi.modifieLe;
       m.edition = edition;
       const texte = instantane(donnees, maintenant, m.modifieLe);
       const peutEcrire = forcerEnvoi.current || m.dernierEnvoi === null || maintenant.getTime() - Date.parse(m.dernierEnvoi) >= INTERVALLE_ECRITURE_MS;

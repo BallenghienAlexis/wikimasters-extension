@@ -52,9 +52,9 @@ export const SEUIL_AVERTISSEMENT_PRIX = 5;
 export const RALENTISSEMENT_PRIX_MAX_MS = 2_000;
 const PREMIERE_PAGE = 0;
 const CARTES_PAR_PAGE = 50;
-/** Retrait automatique des cartes disparues : au plus ce nombre, ou 10 % de la collection si plus. */
 /** Lignes de journal détaillées au plus quand des valeurs automatiques sont remises sur leur relevé. */
 const MAX_LIGNES_ALIGNEMENT = 20;
+/** Retrait automatique des cartes disparues : au plus ce nombre, ou 10 % de la collection si plus. */
 const MAX_RETRAITS_MIN = 10;
 /** Part des cartes lues déjà connues ici pour prouver l'état du site sans `totalUnique` (retrait au-delà de la garde des 10 %). */
 export const PART_CONNUES_PREUVE = 0.9;

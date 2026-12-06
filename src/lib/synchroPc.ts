@@ -1,6 +1,6 @@
 // Synchro entre PC par dossier partagé (spec `specs/synchro-pc/spec.md`). Logique pure, sans `chrome.*` ni système de fichiers :
 // chaque PC écrit son seul fichier `wm-sync-<pc>.json` (une sauvegarde complète) et fusionne ceux des autres.
-import { aEditionLocale } from './collection';
+import { aEditionLocale, aValeurSaisie } from './collection';
 import { appliquerImport, creerSauvegarde, lireSauvegarde, serialiserSauvegarde, type Donnees, type PolitiqueConflit } from './sauvegarde';
 
 /** Écriture et lecture des autres PC au plus toutes les 15 s (Alexis, 2026-11-24 : « instantanément entre les différents PC ») ; rien n'est écrit si le contenu n'a pas changé. */
@@ -47,9 +47,11 @@ export function modifieLeDuFichier(texte: string): string | null {
   }
 }
 
-/** Le joueur a-t-il déjà saisi quelque chose ici (note, prix cible, ami, favori ou thèmes choisis) ? */
+/** Le joueur a-t-il déjà saisi quelque chose ici (note, prix cible, ami, favori, thèmes choisis ou valeur marchande saisie à la main) ? */
 export const aDesSaisies = (donnees: Donnees): boolean =>
-  donnees.collection.cartes.some((c) => c.note !== '' || c.prixCible !== null || c.ami !== null || c.choixFavori != null || c.themesChoisis != null);
+  donnees.collection.cartes.some(
+    (c) => c.note !== '' || c.prixCible !== null || c.ami !== null || c.choixFavori != null || c.themesChoisis != null || aValeurSaisie(c),
+  );
 
 /** Contenu sans la date : deux instantanés identiques à la date près ne justifient pas une écriture (évite les va-et-vient entre PC). */
 export function empreinte(texte: string): string {
@@ -57,13 +59,35 @@ export function empreinte(texte: string): string {
   return lu.ok ? JSON.stringify({ ...lu.sauvegarde, creeLe: '' }) : texte;
 }
 
-/** Ce que le joueur a saisi (cartes éditées, réglages, ventes), sans les relevés du site ni la mémoire de synchro : un changement ici date une modification locale. */
+/**
+ * Ce que le joueur a saisi (cartes éditées, réglages, ventes), sans les relevés du site ni la mémoire de synchro : un changement ici date une modification locale.
+ * La valeur marchande n'y entre que saisie à la main (`valeurSaisie`), et seulement pour ces cartes : une valeur automatique qui suit un relevé ne date rien,
+ * et l'empreinte (gardée dans la mémoire `synchroPc`) des cartes sans saisie reste celle d'avant la 1.7.3, donc la mise à jour ne date rien non plus.
+ */
 export function empreinteEdition(donnees: Donnees): string {
   return JSON.stringify({
-    cartes: donnees.collection.cartes.map((c) => [c.id, c.prixCible, c.note, c.ami, c.choixFavori ?? null, c.themesChoisis ?? null]),
+    cartes: donnees.collection.cartes.map((c) => {
+      const edition = [c.id, c.prixCible, c.note, c.ami, c.choixFavori ?? null, c.themesChoisis ?? null];
+      return aValeurSaisie(c) ? [...edition, c.valeurMarchande] : edition;
+    }),
     preferences: donnees.preferences,
     ventes: donnees.ventes.filter((e) => e.type !== 'site'),
   });
+}
+
+/**
+ * Date de la dernière saisie de ce PC après un tour de la synchro entre PC : maintenant si l'empreinte d'édition a changé depuis le tour précédent
+ * (ou, au tout premier tour, si des saisies existent sans date connue), sinon la date d'avant. C'est elle qui départage deux PC sur une carte en conflit.
+ */
+export function suivreDerniereSaisie(
+  editionPrecedente: string | null,
+  modifieLe: string | null,
+  donnees: Donnees,
+  maintenant: Date,
+): { edition: string; modifieLe: string | null } {
+  const edition = empreinteEdition(donnees);
+  const saisie = editionPrecedente !== null ? edition !== editionPrecedente : modifieLe === null && aDesSaisies(donnees);
+  return { edition, modifieLe: saisie ? maintenant.toISOString() : modifieLe };
 }
 
 export interface FichierPc {

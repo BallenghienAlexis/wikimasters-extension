@@ -510,14 +510,18 @@ export const transportSite = async (chemin: string): Promise<ReponseApi> => {
  * Messages de l'ordonnanceur gardés dans le journal : diagnostics des prix (titre, rang et délai), synchro incomplète, retrait des
  * cartes disparues ou son refus par la garde (comptes seulement). Jamais d'identifiant, de corps de réponse ni de jeton.
  */
-export const estDiagnosticJournal = (message: string): boolean => /^(Prix indisponible|Prix reporté|Prix : |Aucune vente enregistrée|Diagnostic prix|Pause de|Contrôle de session|Ventes :|Échec |Synchro incomplète|\d+ carte\(s\) absente\(s\) du site|Cartes absentes du site)/.test(message);
+export const estDiagnosticJournal = (message: string): boolean => /^(Prix indisponible|Prix reporté|Prix : |Aucune vente enregistrée|Diagnostic prix|Pause de|Contrôle de session|Ventes :|Échec |Synchro incomplète|\d+ carte\(s\) absente\(s\) du site|Cartes absentes du site|Valeur marchande de |\d+ valeur\(s\) marchande\(s\))/.test(message);
 
 let fileJournal: Promise<void> = Promise.resolve();
 /** Écrit ces diagnostics dans le journal, un à la fois ; une erreur d’écriture est sans effet. */
 export function journaliserDiagnostic(message: string, ecrire: (e: EvenementSynchro) => Promise<void> = ecrireEvenementJournal): void {
   if (!estDiagnosticJournal(message)) return;
   const refus = /^(Prix indisponible|Prix reporté|Prix : le site répond|Diagnostic prix|Contrôle de session en échec|Échec |Synchro incomplète|\d+ carte\(s\) absente\(s\) du site)/.test(message);
-  const titre = /carte\(s\) absente\(s\) du site|^Cartes absentes du site/.test(message) ? 'Synchronisation automatique : cartes disparues' : 'Synchronisation automatique : prix';
+  const titre = /carte\(s\) absente\(s\) du site|^Cartes absentes du site/.test(message)
+    ? 'Synchronisation automatique : cartes disparues'
+    : /^(Valeur marchande de |\d+ valeur\(s\) marchande\(s\))/.test(message)
+      ? 'Synchronisation automatique : valeurs marchandes'
+      : 'Synchronisation automatique : prix';
   fileJournal = fileJournal.then(() => ecrire({ titre, parametre: message.slice(0, 300), resultat: refus ? 'interrompue' : 'reussie', codeHttp: null })).catch(() => undefined);
 }
 

@@ -57,6 +57,17 @@ describe('mémoire de synchro dans la sauvegarde', () => {
     expect(apercuImport(donnees([], synchroVide()), s).synchro?.prixRestaures).toBe(1);
   });
 
+  it('l’aperçu compte comme l’import un prix plus frais du fichier qui remet une valeur automatique d’ici à jour (revue du 2026-12-06)', () => {
+    const ici: DonneesSynchro = { ...synchroVide(), derniereSynchro: 2000, etat: { ...etatInitial(), derniereComplete: 1000, prix: { a: { valeur: 3, releveLe: 1000 } } } };
+    const locales = donnees([carte('a', { valeurMarchande: 3 })], ici);
+    const s = lire(donnees([carte('a', { valeurMarchande: 7 })], source()));
+    const res = appliquerImport(locales, s, 'remplacer');
+    if (!res.ok) throw new Error(res.erreur);
+    expect(res.donnees.collection.cartes[0]!.valeurMarchande).toBe(7);
+    expect(res.donnees.synchro?.etat?.prix['a']?.valeur).toBe(7);
+    expect(apercuImport(locales, s).synchro?.prixRestaures).toBe(1);
+  });
+
   it('garde le plus récent d’ici', () => {
     const ici: DonneesSynchro = { ...synchroVide(), derniereSynchro: 9000, etat: { ...etatInitial(), derniereComplete: 8000, prix: { a: { valeur: 7, releveLe: 6000 } } } };
     const s = lire(donnees([carte('a', { valeurMarchande: 7 })], source()));

@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import type { Carte } from '../../src/lib/collection';
+import { appliquerEdition, type Carte } from '../../src/lib/collection';
 import type { Donnees } from '../../src/lib/sauvegarde';
 import { cacheVide } from '../../src/lib/wikipedia';
 import { cacheIAVide } from '../../src/lib/classificationIA';
 import { etatApprisVide } from '../../src/lib/themesAppris';
 import { etatInitial } from '../../src/lib/ordonnanceur';
 import type { DonneesSynchro } from '../../src/lib/sauvegardeSynchro';
-import { dateEtatIci, sourceParDefaut, sourcesDisponibles, aDesSaisies, empreinte, empreinteEdition, fusionnerFichiersPc, genererNomPc, instantane, nomFichierPc, nomPcDeFichier, nomPcValide } from '../../src/lib/synchroPc';
+import { dateEtatIci, sourceParDefaut, sourcesDisponibles, aDesSaisies, empreinte, empreinteEdition, fusionnerFichiersPc, genererNomPc, instantane, nomFichierPc, nomPcDeFichier, nomPcValide, suivreDerniereSaisie } from '../../src/lib/synchroPc';
 
 const carte = (id: string, plus: Partial<Carte> = {}): Carte => ({
   id, titre: `Carte ${id}`, rarete: null, description: '', quantite: 1, url: null, favori: false,
@@ -226,6 +226,99 @@ describe('prix repris d’un autre PC (2026-11-25)', () => {
     const la: Donnees = { ...donnees([carte('a', { valeurMarchande: 7 })]), synchro: synchroAvec({ a: { valeur: 7, releveLe: Date.now() - 1000 } }, Date.now() - 1000) };
     const r = fusionnerFichiersPc(ici, [{ nom: 'pc-autre', texte: instantane(la, T3) }], 'pc-moi', {}, null);
     expect(r.donnees.synchro?.etat?.prix.a?.valeur).toBe(7);
+  });
+});
+
+describe('valeur saisie à la main entre PC (revue du 2026-12-06)', () => {
+  /** Un PC tel que le tient le hook de la synchro entre PC : ses données, l'empreinte d'édition du tour précédent et la date de sa dernière saisie. */
+  interface Pc {
+    nom: string;
+    donnees: Donnees;
+    edition: string | null;
+    modifieLe: string | null;
+  }
+  const pc = (nom: string, cartes: Carte[]): Pc => ({ nom, donnees: donnees(cartes), edition: null, modifieLe: null });
+  /** Un tour d'envoi : date la saisie si l'empreinte a changé, puis écrit le fichier du PC. */
+  const envoyer = (p: Pc, maintenant: Date): string => {
+    const suivi = suivreDerniereSaisie(p.edition, p.modifieLe, p.donnees, maintenant);
+    p.edition = suivi.edition;
+    p.modifieLe = suivi.modifieLe;
+    return instantane(p.donnees, maintenant, p.modifieLe);
+  };
+  /** Un tour de lecture : fusionne le fichier de l'autre PC, comme le hook (l'empreinte suit la fusion sans dater de saisie). */
+  const lire = (p: Pc, nomAutre: string, texte: string): void => {
+    const r = fusionnerFichiersPc(p.donnees, [{ nom: nomAutre, texte }], p.nom, {}, p.modifieLe);
+    p.donnees = r.donnees;
+    p.edition = suivreDerniereSaisie(null, p.modifieLe, p.donnees, new Date(0)).edition;
+  };
+  const taper = (p: Pc, id: string, valeur: number | null): void => {
+    p.donnees = { ...p.donnees, collection: appliquerEdition(p.donnees.collection, id, { valeurMarchande: valeur }) };
+  };
+  const carteDe = (p: Pc, id: string): Carte => p.donnees.collection.cartes.find((c) => c.id === id)!;
+
+  it('détecte une valeur saisie comme une saisie, jamais une valeur automatique', () => {
+    expect(aDesSaisies(donnees([carte('a', { valeurMarchande: 9 })]))).toBe(false);
+    expect(aDesSaisies(donnees([carte('a', { valeurMarchande: 9, valeurSaisie: true })]))).toBe(true);
+  });
+  it('empreinte d’édition : une valeur tapée la change, une valeur automatique non, et une carte sans saisie garde l’empreinte d’avant la 1.7.3', () => {
+    const d = donnees([carte('a', { valeurMarchande: 4 }), carte('b')]);
+    const tapee: Donnees = { ...d, collection: appliquerEdition(d.collection, 'a', { valeurMarchande: 30 }) };
+    expect(empreinteEdition(tapee)).not.toBe(empreinteEdition(d));
+    // Relevé automatique différent : rien ne change.
+    expect(empreinteEdition(donnees([carte('a', { valeurMarchande: 12 }), carte('b')]))).toBe(empreinteEdition(d));
+    // Une autre valeur tapée change encore l'empreinte.
+    expect(empreinteEdition({ ...tapee, collection: appliquerEdition(tapee.collection, 'a', { valeurMarchande: 31 }) })).not.toBe(empreinteEdition(tapee));
+    // Format d'avant pour les cartes sans saisie : la mise à jour ne date aucune saisie sur les PC.
+    const cartes = (JSON.parse(empreinteEdition(tapee)) as { cartes: unknown[][] }).cartes;
+    expect(cartes[1]).toEqual(['b', null, '', null, null, null]);
+    expect(cartes[0]).toHaveLength(7);
+  });
+  it('garde « saisie pendant la lecture » : une valeur tapée pendant la fusion change l’empreinte comparée, donc la fusion est reportée', () => {
+    const avant = donnees([carte('a', { valeurMarchande: 4 })]);
+    const edition = empreinteEdition(avant);
+    const relu: Donnees = { ...avant, collection: appliquerEdition(avant.collection, 'a', { valeurMarchande: 60 }) };
+    expect(empreinteEdition(relu) !== edition).toBe(true);
+  });
+  it('taper une valeur date la saisie de ce PC', () => {
+    const a = pc('pc-a', [carte('x', { note: 'n' })]);
+    envoyer(a, T1);
+    expect(a.modifieLe).toBe(T1.toISOString());
+    envoyer(a, T2);
+    expect(a.modifieLe).toBe(T1.toISOString());
+    taper(a, 'x', 60);
+    envoyer(a, T3);
+    expect(a.modifieLe).toBe(T3.toISOString());
+  });
+  it('une saisie faite sur A après la dernière édition de B survit à la lecture d’un fichier de B réécrit ensuite', () => {
+    const h = (heure: number): Date => new Date(Date.UTC(2026, 0, 1, heure));
+    const a = pc('pc-a', [carte('x', { choixFavori: true }), carte('y')]);
+    const b = pc('pc-b', [carte('x', { choixFavori: true }), carte('y')]);
+    envoyer(a, h(9));
+    envoyer(b, h(9));
+    // 10 h, B : une étoile sur Y ; A lit le fichier de B.
+    b.donnees = { ...b.donnees, collection: appliquerEdition(b.donnees.collection, 'y', { choixFavori: true }) };
+    lire(a, 'pc-b', envoyer(b, h(10)));
+    // 11 h, A : 30 tapé sur X ; B lit le fichier de A.
+    taper(a, 'x', 30);
+    lire(b, 'pc-a', envoyer(a, h(11)));
+    expect(carteDe(b, 'x')).toMatchObject({ valeurMarchande: 30, valeurSaisie: true });
+    // 12 h, B réécrit son fichier après un relevé automatique ; A le lit.
+    b.donnees = { ...b.donnees, collection: { ...b.donnees.collection, cartes: b.donnees.collection.cartes.map((c) => (c.id === 'y' ? { ...c, valeurMarchande: 7 } : c)) } };
+    lire(a, 'pc-b', envoyer(b, h(12)));
+    expect(b.modifieLe).toBe(h(10).toISOString());
+    expect(carteDe(a, 'x')).toMatchObject({ valeurMarchande: 30, valeurSaisie: true });
+    expect(carteDe(a, 'y').choixFavori).toBe(true);
+    expect(carteDe(b, 'y').choixFavori).toBe(true);
+  });
+  it('une saisie du jour sur A n’est pas écrasée par un PC dont la dernière édition est plus ancienne', () => {
+    const jour = (j: number): Date => new Date(Date.UTC(2026, 0, j, 12));
+    const a = pc('pc-a', [carte('x', { note: 'n' })]);
+    envoyer(a, jour(1));
+    taper(a, 'x', 60);
+    envoyer(a, jour(3));
+    const b = pc('pc-b', [carte('x', { note: 'n', valeurMarchande: 5 })]);
+    lire(a, 'pc-b', envoyer(b, jour(2)));
+    expect(carteDe(a, 'x')).toMatchObject({ valeurMarchande: 60, valeurSaisie: true });
   });
 });
 
