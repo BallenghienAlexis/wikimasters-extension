@@ -103,7 +103,7 @@ const plusRecent = (a: number | null, b: number | null): number | null => (a ===
  * Fusionne la synchro de la sauvegarde dans celle d'ici, sans rien écraser de plus récent :
  * - dernière synchro et lecture complète : la plus récente des deux (la suivante est donc incrémentale) ;
  * - relevé de prix : le plus récent par carte, et seulement s'il correspond à la valeur marchande finale de la carte
- *   (sinon la synchro le prendrait pour une saisie à la main) ;
+ *   (sinon la synchro remettrait la valeur automatique de la carte sur ce relevé) ;
  * - caches : réunis, l'entrée la plus récente (Wikipédia) ou celle d'ici (IA, Wikidata) l'emporte ;
  * - thèmes appris : ceux d'ici s'il y en a, sinon ceux de la sauvegarde.
  */
@@ -175,7 +175,7 @@ function fusionnerGraphiques(locale: DonneesSynchro, s: SynchroSauvegardee): Pic
   return sortie;
 }
 
-/** Relevés de la sauvegarde repris : la carte existe et sa valeur marchande concorde (sinon la synchro y verrait une saisie à la main). */
+/** Relevés de la sauvegarde repris : la carte existe et sa valeur marchande concorde (sinon la synchro y alignerait sa valeur automatique). */
 function prixRepris(s: SynchroSauvegardee, parId: ReadonlyMap<string, Carte>): EtatSauvegarde['prix'] {
   const repris: EtatSauvegarde['prix'] = {};
   for (const [id, r] of Object.entries(s.etat?.prix ?? {})) {

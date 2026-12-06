@@ -358,6 +358,15 @@ describe('ordonnanceur — cartes disparues du site (vendues, défaussées)', ()
     expect(b.journal.join('\n')).toMatch(/1 retirée\(s\), 1 gardée\(s\)/);
   });
 
+  it('garde, sans lien au site, une carte absente dont la valeur marchande a été saisie à la main (audit du 2026-12-06)', async () => {
+    const locales = [sansEdition(1), sansEdition(2), sansEdition(3), carteLocale(4, { valeurMarchande: 30, valeurSaisie: true }), carteLocale(5, { valeurMarchande: 30 })];
+    const b = banc(siteFictif(3), collectionDe(locales), etatInitial());
+    const r = await synchroniser({ ...b.deps, maxPrix: 0 });
+    expect(r.collection.cartes.map((c) => c.id)).toEqual([idCarte(1), idCarte(2), idCarte(3), idCarte(4)]);
+    expect(r.collection.cartes.find((c) => c.id === idCarte(4))).toMatchObject({ idsSite: null, valeurMarchande: 30, valeurSaisie: true });
+    expect(b.journal.join('\n')).toMatch(/1 retirée\(s\), 1 gardée\(s\)/);
+  });
+
   it('ne retire rien au-delà de 10 cartes et de 10 % de la collection (changement de forme probable)', async () => {
     const locales = Array.from({ length: 40 }, (_, i) => sansEdition(i + 1));
     // Le site annonce plus de cartes distinctes qu'il n'en a été lu : l'état n'est pas prouvé, la garde s'applique.
@@ -627,7 +636,7 @@ describe('ordonnanceur — critère 3 : prix', () => {
   });
 
   it('ne relève pas et ne réécrit pas une valeur saisie à la main', async () => {
-    const cartes = [carteLocale(1, { valeurMarchande: 999 })];
+    const cartes = [carteLocale(1, { valeurMarchande: 999, valeurSaisie: true })];
     const etat = etatLu(collectionDe(cartes), { [idCarte(1)]: 'card-1' });
     const b = banc(siteFictif(1), collectionDe(cartes), etat);
     const r = await synchroniser(b.deps);
@@ -643,6 +652,53 @@ describe('ordonnanceur — critère 3 : prix', () => {
     const r = await synchroniser(b.deps);
     expect(r.collection.cartes[0]?.valeurMarchande).toBe(101);
     expect(r.signalements).toEqual([]);
+  });
+
+  it('une valeur automatique sans plus aucune vente récente devient inconnue (audit du 2026-12-06)', async () => {
+    const cartes = [carteLocale(1, { valeurMarchande: 50 })];
+    const etat = etatLu(collectionDe(cartes), { [idCarte(1)]: 'card-1' });
+    etat.prix[idCarte(1)] = { valeur: 50, releveLe: T0 - 40 * JOUR, v: 2 };
+    const b = banc(siteFictif(1, { prix: () => null }), collectionDe(cartes), etat);
+    const r = await synchroniser(b.deps);
+    expect(r.etat.prix[idCarte(1)]).toMatchObject({ valeur: null, sansVente: true });
+    expect(r.collection.cartes[0]?.valeurMarchande).toBeNull();
+  });
+
+  it('une valeur saisie à la main reste quand le site n’a plus de vente récente', async () => {
+    const cartes = [carteLocale(1, { valeurMarchande: 50, valeurSaisie: true })];
+    const etat = etatLu(collectionDe(cartes), { [idCarte(1)]: 'card-1' });
+    const b = banc(siteFictif(1, { prix: () => null }), collectionDe(cartes), etat);
+    const r = await synchroniser(b.deps);
+    expect(cheminsPrix(b)).toEqual([]);
+    expect(r.collection.cartes[0]).toMatchObject({ valeurMarchande: 50, valeurSaisie: true });
+  });
+
+  it('remet sur son dernier relevé une valeur figée par l’ancienne règle, sans requête de plus (audit du 2026-12-06)', async () => {
+    // Ancienne règle : une valeur restée d'un vieux relevé après « aucune vente récente » passait ensuite pour une saisie à la main.
+    const cartes = [carteLocale(1, { valeurMarchande: 22 }), carteLocale(2, { valeurMarchande: 30 })];
+    const etat = etatLu(collectionDe(cartes), { [idCarte(1)]: 'card-1', [idCarte(2)]: 'card-2' });
+    etat.prix[idCarte(1)] = { valeur: null, releveLe: T0 - JOUR, v: 2, sansVente: true, ancienMax: 55 };
+    etat.prix[idCarte(2)] = { valeur: 25, releveLe: T0 - JOUR, v: 2 };
+    const b = banc(siteFictif(2), collectionDe(cartes), etat);
+    const r = await synchroniser(b.deps);
+    expect(cheminsPrix(b)).toEqual([]);
+    expect(r.collection.cartes.map((c) => c.valeurMarchande)).toEqual([null, 25]);
+    expect(r.signalements).toEqual([]);
+    expect(b.journal.join('\n')).toMatch(/2 valeur\(s\) marchande\(s\) automatique\(s\) remise\(s\) sur le dernier prix relevé/);
+    // Une ligne par carte : une valeur tapée avant la marque de saisie peut être retrouvée et retapée.
+    expect(b.journal.join('\n')).toMatch(/Valeur marchande de « Carte 1 » remise sur le dernier prix relevé : 22 → inconnue/);
+    expect(b.journal.join('\n')).toMatch(/Valeur marchande de « Carte 2 » remise sur le dernier prix relevé : 30 → 25/);
+  });
+
+  it('une carte à valeur sans relevé, passée en 404, garde sa valeur (pas d’alignement sur un relevé vide)', async () => {
+    const cartes = [carteLocale(1, { valeurMarchande: 40 })];
+    const etat = etatLu(collectionDe(cartes), { [idCarte(1)]: 'card-1' });
+    const b = banc((chemin) => (chemin.includes('/price-history') ? { statut: 404, json: null } : siteFictif(1)(chemin)), collectionDe(cartes), etat);
+    const r = await synchroniser(b.deps);
+    expect(r.etat.prix[idCarte(1)]).toMatchObject({ valeur: 40, sansRoute: true });
+    const b2 = banc(siteFictif(1), r.collection, { ...r.etat, derniereComplete: T0 - 1 });
+    const r2 = await synchroniser(b2.deps);
+    expect(r2.collection.cartes[0]?.valeurMarchande).toBe(40);
   });
 
   it('pose la valeur marchande et la tendance lues dans price-history', async () => {
@@ -1166,7 +1222,7 @@ describe('ordonnanceur — critère 5 : bail et décisions manuelles', () => {
   });
 
   it('ne modifie jamais une édition locale (prix cible, note, ami)', async () => {
-    const decidee = carteLocale(1, { prixCible: 42, note: 'ma note', ami: 'Léa', quantite: 3, valeurMarchande: 7 });
+    const decidee = carteLocale(1, { prixCible: 42, note: 'ma note', ami: 'Léa', quantite: 3, valeurMarchande: 7, valeurSaisie: true });
     const b = banc(siteFictif(2), collectionDe([decidee]), { ...etatInitial(), cardIds: { [idCarte(1)]: 'card-1' } });
     const r = await synchroniser(b.deps);
     const apres = r.collection.cartes.find((c) => c.id === idCarte(1))!;

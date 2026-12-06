@@ -3,7 +3,7 @@
 // tests/unit/synchro-auto-lint.test.ts). Lecture seule : requêtes GET vers l'origine du site, authentifiées
 // par les cookies de même origine du navigateur ; aucun en-tête ajouté, aucun jeton ni cookie lu.
 // Le plan de lecture, la cadence et les arrêts sont dans `src/lib/ordonnanceur.ts`.
-import { VERSION_SCHEMA, aEditionLocale, avecImageLue, type Carte, type Collection } from '../lib/collection';
+import { VERSION_SCHEMA, aEditionLocale, aValeurSaisie, avecImageLue, type Carte, type Collection } from '../lib/collection';
 import { INTERVALLE_MS, type Horloge } from '../lib/file';
 import type { EtapeSynchro } from '../lib/statutSynchro';
 import { DUREE_BAIL_MS, PAUSE_APRES_ARRET_MS, etatInitial, synchroniser, type AttentePrix, type Bail, type EtatOrdonnanceur, type ReponseApi, type ResultatSynchro } from '../lib/ordonnanceur';
@@ -138,7 +138,8 @@ export function fusionner(stockee: Collection, produite: Collection, depart: Rea
     // déjà stocké (audit du 2026-12-06 : elle était perdue ici pour toute carte déjà connue).
     if (s.description.trim() === '' && p.description.trim() !== '') carte = { ...carte, description: p.description };
     const avant = depart.get(p.id)?.valeurMarchande ?? null;
-    if (p.valeurMarchande !== avant && s.valeurMarchande === avant) {
+    // Une valeur saisie à la main pendant la synchro (même revenue à celle du départ) n'est jamais remplacée par la synchro.
+    if (p.valeurMarchande !== avant && s.valeurMarchande === avant && !aValeurSaisie(s)) {
       carte = { ...carte, valeurMarchande: p.valeurMarchande };
     }
     parId.set(p.id, carte);
@@ -509,14 +510,18 @@ export const transportSite = async (chemin: string): Promise<ReponseApi> => {
  * Messages de l'ordonnanceur gardés dans le journal : diagnostics des prix (titre, rang et délai), synchro incomplète, retrait des
  * cartes disparues ou son refus par la garde (comptes seulement). Jamais d'identifiant, de corps de réponse ni de jeton.
  */
-export const estDiagnosticJournal = (message: string): boolean => /^(Prix indisponible|Prix reporté|Prix : |Aucune vente enregistrée|Diagnostic prix|Pause de|Contrôle de session|Ventes :|Échec |Synchro incomplète|\d+ carte\(s\) absente\(s\) du site|Cartes absentes du site)/.test(message);
+export const estDiagnosticJournal = (message: string): boolean => /^(Prix indisponible|Prix reporté|Prix : |Aucune vente enregistrée|Diagnostic prix|Pause de|Contrôle de session|Ventes :|Échec |Synchro incomplète|\d+ carte\(s\) absente\(s\) du site|Cartes absentes du site|Valeur marchande de |\d+ valeur\(s\) marchande\(s\))/.test(message);
 
 let fileJournal: Promise<void> = Promise.resolve();
 /** Écrit ces diagnostics dans le journal, un à la fois ; une erreur d’écriture est sans effet. */
 export function journaliserDiagnostic(message: string, ecrire: (e: EvenementSynchro) => Promise<void> = ecrireEvenementJournal): void {
   if (!estDiagnosticJournal(message)) return;
   const refus = /^(Prix indisponible|Prix reporté|Prix : le site répond|Diagnostic prix|Contrôle de session en échec|Échec |Synchro incomplète|\d+ carte\(s\) absente\(s\) du site)/.test(message);
-  const titre = /carte\(s\) absente\(s\) du site|^Cartes absentes du site/.test(message) ? 'Synchronisation automatique : cartes disparues' : 'Synchronisation automatique : prix';
+  const titre = /carte\(s\) absente\(s\) du site|^Cartes absentes du site/.test(message)
+    ? 'Synchronisation automatique : cartes disparues'
+    : /^(Valeur marchande de |\d+ valeur\(s\) marchande\(s\))/.test(message)
+      ? 'Synchronisation automatique : valeurs marchandes'
+      : 'Synchronisation automatique : prix';
   fileJournal = fileJournal.then(() => ecrire({ titre, parametre: message.slice(0, 300), resultat: refus ? 'interrompue' : 'reussie', codeHttp: null })).catch(() => undefined);
 }
 

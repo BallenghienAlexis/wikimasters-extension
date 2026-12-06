@@ -1,7 +1,7 @@
 // Sauvegarde complète : un seul fichier pour transvaser les données saisies à la main d'un PC à l'autre.
 // Logique pure, sans `chrome.*`. Liste blanche : seuls les champs ci-dessous sont écrits dans le fichier ;
 // aucun secret (jeton, cookie, clé), aucun identifiant d'exemplaire du site, aucun cache ni état de synchro.
-import { analyserStockage, meilleureDescription, meilleurResume, MAX_CARTES, type Carte, type Collection } from './collection';
+import { aValeurSaisie, analyserStockage, meilleureDescription, meilleurResume, MAX_CARTES, type Carte, type Collection } from './collection';
 import { MAX_EVENEMENTS, validerEvenements, type EvenementVente } from './affluence';
 import { fusionnerAmisInitiaux, MODES_ETIQUETTES, modeEtiquettes, plafondDefausse, type Ami, type ModeEtiquettes, type Preferences } from './tri';
 import type { Registre } from './actions';
@@ -22,7 +22,7 @@ export type PolitiqueConflit = 'garder-ici' | 'remplacer';
 /** Champs d'une carte conservés dans la sauvegarde. */
 export type CarteSauvegardee = Pick<
   Carte,
-  'id' | 'titre' | 'rarete' | 'description' | 'resume' | 'quantite' | 'url' | 'favori' | 'prixCible' | 'note' | 'ami' | 'valeurMarchande' | 'choixFavori' | 'themesChoisis'
+  'id' | 'titre' | 'rarete' | 'description' | 'resume' | 'quantite' | 'url' | 'favori' | 'prixCible' | 'note' | 'ami' | 'valeurMarchande' | 'valeurSaisie' | 'choixFavori' | 'themesChoisis'
 >;
 
 export interface Sauvegarde {
@@ -66,6 +66,8 @@ const garderChamps = (c: Carte): CarteSauvegardee => ({
   note: c.note,
   ami: c.ami,
   valeurMarchande: c.valeurMarchande,
+  // Valeur saisie à la main (facultatif, 2026-12-06) : elle voyage avec la carte, comme le reste de l'édition (note, prix cible…).
+  ...(aValeurSaisie(c) ? { valeurSaisie: true as const } : {}),
   choixFavori: c.choixFavori ?? null,
   themesChoisis: c.themesChoisis ?? null,
 });
@@ -173,12 +175,15 @@ export function lireSauvegarde(texte: string): ResultatLecture {
   };
 }
 
-const vierge = (c: Pick<Carte, 'prixCible' | 'note' | 'ami' | 'choixFavori' | 'themesChoisis'>): boolean =>
-  c.prixCible === null && c.note === '' && c.ami === null && (c.choixFavori ?? null) === null && (c.themesChoisis ?? null) === null;
+/** Valeur marchande saisie à la main, ou `null` : elle fait partie de l'édition de la carte (2026-12-06), comme la note ou le prix cible. */
+const valeurSaisieDe = (c: Pick<Carte, 'valeurMarchande' | 'valeurSaisie'>): number | null => (aValeurSaisie(c) ? c.valeurMarchande : null);
+
+const vierge = (c: Pick<Carte, 'prixCible' | 'note' | 'ami' | 'choixFavori' | 'themesChoisis' | 'valeurMarchande' | 'valeurSaisie'>): boolean =>
+  c.prixCible === null && c.note === '' && c.ami === null && (c.choixFavori ?? null) === null && (c.themesChoisis ?? null) === null && valeurSaisieDe(c) === null;
 
 const memeEdition = (a: CarteSauvegardee | Carte, b: CarteSauvegardee | Carte): boolean =>
   a.prixCible === b.prixCible && a.note === b.note && a.ami === b.ami && (a.choixFavori ?? null) === (b.choixFavori ?? null) &&
-  JSON.stringify(a.themesChoisis ?? null) === JSON.stringify(b.themesChoisis ?? null);
+  JSON.stringify(a.themesChoisis ?? null) === JSON.stringify(b.themesChoisis ?? null) && valeurSaisieDe(a) === valeurSaisieDe(b);
 
 type Classe = 'nouvelle' | 'identique' | 'completee' | 'conflit';
 
@@ -228,9 +233,9 @@ export function apercuImport(locales: Donnees, s: Sauvegarde): Apercu {
   const parId = new Map(locales.collection.cartes.map((c) => [c.id, c]));
   const a: Apercu = { cartesNouvelles: 0, cartesCompletees: 0, cartesIdentiques: 0, cartesEnConflit: 0, themesAjoutes: 0, amisAjoutes: 0, ventesAjoutees: 0, plafondRepris: null, creeLe: s.creeLe, synchro: null, etiquettes: null };
   if (s.synchro) {
-    // Valeur marchande finale de chaque carte : celle d'ici, sinon celle de la sauvegarde (comme `appliquerImport`).
-    const finales = s.cartes.map((c) => ({ ...c, valeurMarchande: parId.get(c.id)?.valeurMarchande ?? c.valeurMarchande }) as Carte);
-    a.synchro = apercuSynchro(locales.synchro, s.synchro, [...locales.collection.cartes, ...finales]);
+    // Valeur marchande finale de chaque carte, calculée comme `appliquerImport` avec la politique par défaut de l'interface (`remplacer`) :
+    // seules les cartes en conflit avec une valeur saisie à la main peuvent différer si le joueur choisit ensuite « garder ici ».
+    a.synchro = apercuSynchro(locales.synchro, s.synchro, [...cartesApresImport(locales, s, 'remplacer').values()]);
   }
   if (s.etiquettes) {
     const e = s.etiquettes;
@@ -277,17 +282,23 @@ function fusionnerPreferences(locales: Preferences, sauvees: Preferences): Prefe
 export type ResultatApplication = { ok: true; donnees: Donnees } | { ok: false; erreur: string };
 
 /**
- * Fusionne la sauvegarde dans les données locales sans rien perdre :
- * - carte absente ici : ajoutée (sans identifiants ni étiquettes du site, la synchro les relie) ;
- * - carte dont l'édition ici est vierge : reçoit celle de la sauvegarde ;
- * - édition différente des deux côtés : la politique tranche (`remplacer` par défaut dans l'interface, ou `garder-ici`) ;
- * - favori, quantité, identifiants : ceux d'ici (le site fait foi) ; valeur marchande : complétée si absente ici ;
- * - réglages (thèmes, amis, plafond de défausse d'ici s'il existe) et ventes : toujours réunis, quelle que soit la politique ; la politique ne tranche que les cartes en conflit ;
- * - interrupteur de synchro auto : celui d'ici ;
- * - mémoire de synchro (prix relevés, dernière synchro, caches) : reprise, pour que la synchro suivante soit incrémentale
- *   (voir `fusionnerSynchro` : le plus récent l'emporte, un prix n'est repris que si la valeur de la carte concorde).
+ * Valeur marchande d'une carte présente des deux côtés après l'import (2026-12-06). La valeur saisie à la main fait partie de l'édition,
+ * donc suit la même règle que la note ou le prix cible ; une valeur automatique ne porte jamais de marque.
+ * - le fichier fait foi sur l'édition de la carte et porte une saisie : sa saisie ;
+ * - le fichier fait foi sans saisie alors qu'ici en avait une (conflit tranché pour le fichier) : la saisie d'ici part avec le reste de son édition,
+ *   la valeur automatique du fichier la remplace (la synchro la tient ensuite à jour) ;
+ * - l'édition d'ici est gardée et porte une saisie : la saisie d'ici ;
+ * - sinon (deux valeurs automatiques) : celle d'ici, complétée par celle du fichier si elle est inconnue ; la synchro la tient à jour.
  */
-export function appliquerImport(locales: Donnees, s: Sauvegarde, politique: PolitiqueConflit): ResultatApplication {
+function valeurApresImport(locale: Carte, sauvee: CarteSauvegardee, prendEdition: boolean): { valeur: number | null; saisie: boolean } {
+  if (prendEdition && aValeurSaisie(sauvee)) return { valeur: sauvee.valeurMarchande, saisie: true };
+  if (prendEdition && aValeurSaisie(locale)) return { valeur: sauvee.valeurMarchande, saisie: false };
+  if (!prendEdition && aValeurSaisie(locale)) return { valeur: locale.valeurMarchande, saisie: true };
+  return { valeur: locale.valeurMarchande ?? sauvee.valeurMarchande, saisie: false };
+}
+
+/** Cartes après l'import (édition, valeur marchande, description, résumé), sans les réglages ni la mémoire de synchro : partagé par `appliquerImport` et `apercuImport`. */
+function cartesApresImport(locales: Donnees, s: Sauvegarde, politique: PolitiqueConflit): Map<string, Carte> {
   const remplacer = politique === 'remplacer';
   const parId = new Map(locales.collection.cartes.map((c) => [c.id, c]));
   for (const sauvee of s.cartes) {
@@ -298,10 +309,12 @@ export function appliquerImport(locales: Donnees, s: Sauvegarde, politique: Poli
     }
     const k = classer(locale, sauvee);
     const prendEdition = k === 'completee' || (k === 'conflit' && remplacer);
-    // La valeur d'ici prime toujours : elle fixe le plafond de défausse, irréversible ; la synchro la tient à jour.
-    const valeur = locale.valeurMarchande ?? sauvee.valeurMarchande;
+    const { valeur, saisie } = valeurApresImport(locale, sauvee, prendEdition);
+    const sansMarque: Carte = { ...locale };
+    delete sansMarque.valeurSaisie;
     parId.set(sauvee.id, {
-      ...locale,
+      ...sansMarque,
+      ...(saisie ? { valeurSaisie: true as const } : {}),
       ...(prendEdition
         ? { prixCible: sauvee.prixCible, note: sauvee.note, ami: sauvee.ami, choixFavori: sauvee.choixFavori ?? null, themesChoisis: sauvee.themesChoisis ?? null }
         : {}),
@@ -317,11 +330,28 @@ export function appliquerImport(locales: Donnees, s: Sauvegarde, politique: Poli
     for (const [id, r] of Object.entries(s.synchro.etat.prix)) {
       const carte = parId.get(id);
       const ici = locales.synchro.etat?.prix[id];
-      if (!carte || r.valeur === null || carte.valeurMarchande === r.valeur || (ici !== undefined && ici.releveLe >= r.releveLe)) continue;
-      const releveAuto = ici === undefined ? carte.valeurMarchande === null : carte.valeurMarchande === ici.valeur;
-      if (releveAuto) parId.set(id, { ...carte, valeurMarchande: r.valeur });
+      if (!carte || carte.valeurMarchande === r.valeur || (ici !== undefined && ici.releveLe >= r.releveLe)) continue;
+      // Valeur automatique (sans marque de saisie, 2026-12-06) : elle suit le relevé le plus frais, `null` compris (plus de vente récente).
+      if (!aValeurSaisie(carte)) parId.set(id, { ...carte, valeurMarchande: r.valeur });
     }
   }
+  return parId;
+}
+
+/**
+ * Fusionne la sauvegarde dans les données locales sans rien perdre :
+ * - carte absente ici : ajoutée (sans identifiants ni étiquettes du site, la synchro les relie) ;
+ * - carte dont l'édition ici est vierge : reçoit celle de la sauvegarde ;
+ * - édition différente des deux côtés : la politique tranche (`remplacer` par défaut dans l'interface, ou `garder-ici`) ;
+ * - favori, quantité, identifiants : ceux d'ici (le site fait foi) ; valeur marchande : voir `valeurApresImport` (une saisie à la main suit l'édition),
+ *   puis une valeur automatique suit le relevé plus frais du fichier, `null` compris ;
+ * - réglages (thèmes, amis, plafond de défausse d'ici s'il existe) et ventes : toujours réunis, quelle que soit la politique ; la politique ne tranche que les cartes en conflit ;
+ * - interrupteur de synchro auto : celui d'ici ;
+ * - mémoire de synchro (prix relevés, dernière synchro, caches) : reprise, pour que la synchro suivante soit incrémentale
+ *   (voir `fusionnerSynchro` : le plus récent l'emporte, un prix n'est repris que si la valeur de la carte concorde).
+ */
+export function appliquerImport(locales: Donnees, s: Sauvegarde, politique: PolitiqueConflit): ResultatApplication {
+  const parId = cartesApresImport(locales, s, politique);
   if (parId.size > MAX_CARTES) return { ok: false, erreur: `La collection dépasserait ${MAX_CARTES} cartes.` };
 
   const preferences = fusionnerPreferences(locales.preferences, s.preferences);

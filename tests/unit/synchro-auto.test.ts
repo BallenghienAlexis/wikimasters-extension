@@ -905,6 +905,23 @@ describe('fusionner : cartes retirées par la synchro', () => {
     const r = fusionner(col([editee]), col([]), depart);
     expect(r.cartes.map((c) => c.id)).toEqual(['R|b']);
   });
+  it('ne remplace jamais une valeur saisie pendant la synchro, même revenue à celle du départ (audit du 2026-12-06)', () => {
+    const a = carte('R|a', { valeurMarchande: 20 });
+    const depart = new Map([[a.id, a]]);
+    // Le joueur a tapé 20 (valeur du départ) : la carte est marquée ; la synchro a relevé « plus de vente » (null).
+    const saisie = { ...a, valeurSaisie: true as const };
+    const r = fusionner(col([saisie]), col([{ ...a, valeurMarchande: null }]), depart);
+    expect(r.cartes[0]).toMatchObject({ valeurMarchande: 20, valeurSaisie: true });
+    // Sans marque, la valeur automatique suit la synchro.
+    const auto = fusionner(col([a]), col([{ ...a, valeurMarchande: null }]), depart);
+    expect(auto.cartes[0]?.valeurMarchande).toBeNull();
+  });
+
+  it('garde une carte retirée dont la valeur a été saisie à la main pendant la synchro', () => {
+    const b = carte('R|b');
+    const r = fusionner(col([{ ...b, valeurMarchande: 12, valeurSaisie: true }]), col([]), new Map([[b.id, b]]));
+    expect(r.cartes.map((c) => c.id)).toEqual(['R|b']);
+  });
 });
 
 describe('stats inexploitables : pauses, réessais, jamais d’arrêt', () => {

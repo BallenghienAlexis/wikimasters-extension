@@ -16,6 +16,24 @@ describe('diagnostic des prix dans le journal', () => {
     expect(estDiagnosticJournal('Cartes absentes du site (vendues ou cédées) : 3 retirée(s), 1 gardée(s) sans lien avec le site.')).toBe(true);
   });
 
+  it('retient la remise des valeurs marchandes automatiques sur le dernier relevé, sous un titre dédié (revue du 2026-12-06)', async () => {
+    const parCarte = 'Valeur marchande de « Carte 1 » remise sur le dernier prix relevé : 22 → inconnue.';
+    const total = '3 valeur(s) marchande(s) automatique(s) remise(s) sur le dernier prix relevé. Une valeur saisie à la main se retape dans la Collection.';
+    expect(estDiagnosticJournal(parCarte)).toBe(true);
+    expect(estDiagnosticJournal(total)).toBe(true);
+    const ecrits: Array<{ titre: string; parametre: string | null; resultat: string }> = [];
+    const ecrire = async (e: { titre: string; parametre: string | null; resultat: string }): Promise<void> => {
+      ecrits.push(e);
+    };
+    journaliserDiagnostic(parCarte, ecrire as never);
+    journaliserDiagnostic(total, ecrire as never);
+    await new Promise((r) => setTimeout(r, 0));
+    expect(ecrits).toEqual([
+      { titre: 'Synchronisation automatique : valeurs marchandes', parametre: parCarte, resultat: 'reussie', codeHttp: null },
+      { titre: 'Synchronisation automatique : valeurs marchandes', parametre: total, resultat: 'reussie', codeHttp: null },
+    ]);
+  });
+
   it('écrit le diagnostic au journal, sans rien d’autre', async () => {
     const ecrits: Array<{ titre: string; parametre: string | null }> = [];
     const ecrire = async (e: { titre: string; parametre: string | null }): Promise<void> => {

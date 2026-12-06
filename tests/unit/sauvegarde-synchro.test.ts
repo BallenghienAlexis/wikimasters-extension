@@ -45,16 +45,27 @@ describe('mémoire de synchro dans la sauvegarde', () => {
   });
 
   it('reprend les prix concordants, la dernière synchro et les caches', () => {
-    const s = lire(donnees([carte('a', { valeurMarchande: 7 }), carte('b', { valeurMarchande: 1 })], source()));
+    const s = lire(donnees([carte('a', { valeurMarchande: 7 }), carte('b', { valeurMarchande: 1, valeurSaisie: true })], source()));
     const res = appliquerImport(donnees([], synchroVide()), s, 'remplacer');
     if (!res.ok) throw new Error(res.erreur);
     const sy = res.donnees.synchro!;
     expect(sy.derniereSynchro).toBe(5000);
     expect(sy.etat?.derniereComplete).toBe(4000);
-    // b : la valeur de la carte (1) ne concorde pas avec le relevé (9) : non repris.
+    // b : la valeur saisie à la main (1) ne concorde pas avec le relevé (9) : non repris, la saisie est gardée.
     expect(Object.keys(sy.etat!.prix)).toEqual(['a']);
     expect(sy.wikipedia.entrees['Alpha']).toBeDefined();
     expect(apercuImport(donnees([], synchroVide()), s).synchro?.prixRestaures).toBe(1);
+  });
+
+  it('l’aperçu compte comme l’import un prix plus frais du fichier qui remet une valeur automatique d’ici à jour (revue du 2026-12-06)', () => {
+    const ici: DonneesSynchro = { ...synchroVide(), derniereSynchro: 2000, etat: { ...etatInitial(), derniereComplete: 1000, prix: { a: { valeur: 3, releveLe: 1000 } } } };
+    const locales = donnees([carte('a', { valeurMarchande: 3 })], ici);
+    const s = lire(donnees([carte('a', { valeurMarchande: 7 })], source()));
+    const res = appliquerImport(locales, s, 'remplacer');
+    if (!res.ok) throw new Error(res.erreur);
+    expect(res.donnees.collection.cartes[0]!.valeurMarchande).toBe(7);
+    expect(res.donnees.synchro?.etat?.prix['a']?.valeur).toBe(7);
+    expect(apercuImport(locales, s).synchro?.prixRestaures).toBe(1);
   });
 
   it('garde le plus récent d’ici', () => {
