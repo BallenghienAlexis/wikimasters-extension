@@ -55,6 +55,8 @@ export interface Config {
   /** Identifiant local → `card_id` du site et dernière tendance mémorisée (état de synchro) : estimation du prix et relecture avant l’envoi. */
   idsCartesSite?: Readonly<Record<string, string>>
   tendances?: Readonly<Record<string, TendancePrix>>
+  /** Heure forte au moment du lot (Alexis, 2026-12-07) : `true` ou inconnu, plus chères d’abord ; `false` (temps libre), moins chères d’abord. */
+  heureForte?: boolean
   /** Part de la valeur moyenne prise comme prix de départ (réglage du joueur) ; absent : 0,75. */
   coefDepart?: number
   /** Plafond de valeur de défausse réglé par le joueur ; absent : `PLAFOND_VALEUR_DEFAUSSE` (5). */
@@ -352,7 +354,9 @@ export function construireEncheres(
   // Priorité (Alexis, 2026-12-07) : fréquence des ventes réussies de la carte sur le marché (tous joueurs, `ventes4` de
   // `price-history`, 4 semaines), puis prix le plus haut. Fréquence inconnue (aucune tendance relevée) = 0.
   const frequence = (id: string): number => config.tendances?.[id]?.ventes4 ?? 0
-  valides.sort((a, b) => frequence(b.carte.id) - frequence(a.carte.id) || b.prix - a.prix || b.valeur - a.valeur || comparer(a.carte.id, b.carte.id))
+  // À égalité, heure forte : prix le plus haut d’abord ; temps libre : le plus bas d’abord (règle d’Alexis du 2026-11-11).
+  const sens = config.heureForte === false ? -1 : 1
+  valides.sort((a, b) => frequence(b.carte.id) - frequence(a.carte.id) || sens * (b.prix - a.prix) || sens * (b.valeur - a.valeur) || comparer(a.carte.id, b.carte.id))
   const occupation = placesEncheres(config, enVente)
   const places = Math.max(0, Math.floor(occupation.max - occupation.occupees))
   const actions: Action[] = []

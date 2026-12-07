@@ -251,8 +251,10 @@ export function configDuLot(
   ventesSite: { enCours: number; max: number } | null = null,
   prixSite: { idsCartesSite: Record<string, string>; tendances: Record<string, TendancePrix> } | null = null,
   sansPrix: readonly string[] = [],
+  heureForte?: boolean,
 ): Config {
   return {
+    ...(heureForte === undefined ? {} : { heureForte }),
     ...(prixSite ? { idsCartesSite: prixSite.idsCartesSite, tendances: prixSite.tendances } : {}),
     maxVentesSimultanees: CONFIG_PRIX.maxVentesSimultanees,
     plafondDefausse: plafondDefausse(preferences),

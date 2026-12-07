@@ -29,4 +29,14 @@ describe('priorité des mises en vente (2026-12-07)', () => {
     const [b] = construireEncheres([carte('a', 100)], 0, config({ coefDepart: 0.5 }), dispo).actions
     expect(b).toMatchObject({ prix: 50, coefDepart: 0.5 })
   })
+  it('à fréquence égale : plus chères d’abord en heure forte, moins chères d’abord en temps libre', () => {
+    const cartes = [carte('a', 100), carte('b', 300), carte('c', 200)]
+    const tendances = { a: tend(4), b: tend(4), c: tend(4) }
+    expect(ids(construireEncheres(cartes, 0, config({ tendances, heureForte: true }), dispo))).toEqual(['b', 'c', 'a'])
+    expect(ids(construireEncheres(cartes, 0, config({ tendances, heureForte: false }), dispo))).toEqual(['a', 'c', 'b'])
+  })
+  it('en temps libre, la fréquence reste le critère principal', () => {
+    const cartes = [carte('chere', 300), carte('frequente', 100)]
+    expect(ids(construireEncheres(cartes, 0, config({ tendances: { chere: tend(1), frequente: tend(9) }, heureForte: false }), dispo))).toEqual(['frequente', 'chere'])
+  })
 })
