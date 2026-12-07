@@ -171,7 +171,7 @@ const SelectionVenteDefausse: React.FC<Props> = ({ cartes, choix, plafond, sansP
       </div>
       {resumeSansPrix && resumeSansPrix.nombre > 0 && (
         <p className="mt-2 text-sm" data-testid="avertissement-sans-prix">
-          {resumeSansPrix.nombre} carte(s) sans prix trouvé proposée(s) en défausse (relevé de moins de 30 jours, aucune règle de garde).
+          {resumeSansPrix.nombre} carte(s) sans prix trouvé proposée(s) en défausse (relevé de moins de 7 jours, aucune règle de garde).
         </p>
       )}
       {nbSansValeur > 0 && (

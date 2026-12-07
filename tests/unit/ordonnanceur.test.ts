@@ -574,6 +574,22 @@ describe('ordonnanceur — critère 3 : prix', () => {
     expect(r.etat.prix[idCarte(3)]?.releveLe).toBe(T0 - 20 * JOUR);
   });
 
+  it('file des prix : les relevés d\u2019ancien format passent en dernier, et la limite par passage les coupe', async () => {
+    const cartes = [1, 2, 3].map((n) => carteLocale(n, n === 3 ? {} : { valeurMarchande: 50 + n }));
+    const collection = collectionDe(cartes);
+    const ids = Object.fromEntries(cartes.map((c, i) => [c.id, `card-${i + 1}`]));
+    const etat = etatLu(collection, ids);
+    etat.prix[idCarte(3)] = { valeur: null, releveLe: T0 - 2 * JOUR }; // ancien format (sans v), valeur inconnue
+    etat.prix[idCarte(1)] = { valeur: 51, releveLe: T0 - 40 * JOUR, v: 2 }; // périmé
+    // carte 2 : jamais relevée
+    const b = banc(siteFictif(3), collection, etat);
+    await synchroniser(b.deps);
+    expect(cheminsPrix(b).map((c) => /card-(\d)/.exec(c)![1])).toEqual(['2', '1', '3']);
+    const b2 = banc(siteFictif(3), collection, etat);
+    await synchroniser({ ...b2.deps, maxPrix: 2 });
+    expect(cheminsPrix(b2).map((c) => /card-(\d)/.exec(c)![1])).toEqual(['2', '1']);
+  });
+
   it('une carte sans route de prix (404) reste mémorisée 30 jours', async () => {
     const cartes = [carteLocale(1, {})];
     const collection = collectionDe(cartes);
