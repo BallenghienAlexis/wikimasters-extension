@@ -14,7 +14,7 @@ import { CAUSE_CARTE_INDISPONIBLE, CAUSE_VERIFICATION_HUMAINE, CODE_VERIFICATION
 import type { Collection } from '../lib/collection';
 import type { Horloge } from '../lib/file';
 import { CONFIG_PRIX } from '../config/prix';
-import { dureeEnchereMinutes, routeMarcheValide, type EvenementVente } from '../lib/affluence';
+import { dureeEnchereMinutes, estHeureForte, routeMarcheValide, type EvenementVente } from '../lib/affluence';
 import { PAUSE_LOTS_MS } from '../lib/reprise';
 import { DUREE_BAIL_MS, PAUSE_APRES_ARRET_MS, etatInitial, type Bail, type EtatOrdonnanceur, type ReponseApi } from '../lib/ordonnanceur';
 import type { AvecVerrouRequete } from '../lib/verrouRequete';
@@ -200,7 +200,9 @@ export function creerSuiviVentes(deps: DependancesSuiviVentes): SuiviVentesAuto 
     const etatSynchro = await deps.chargerEtat().catch(() => null);
     const tendances: Record<string, TendancePrix> = {};
     for (const [id, p] of Object.entries(etatSynchro?.prix ?? {})) if (p.tendance) tendances[id] = p.tendance;
+    const evenementsAffluence = (await deps.chargerEvenementsAffluence?.().catch(() => [])) ?? [];
     const choix = choisirProchaineEnchere({
+      heureForte: estHeureForte(maintenant, evenementsAffluence),
       idsCartesSite: etatSynchro?.cardIds ?? {},
       tendances,
       collection,
@@ -217,7 +219,7 @@ export function creerSuiviVentes(deps: DependancesSuiviVentes): SuiviVentesAuto 
     const rarete = collection.cartes.find((c) => c.id === choix.action.idCarte)?.rarete ?? '';
     const nonVentes = nonVentesDe(suivi, cleNonVente(rarete, choix.titre));
     // Durée selon l’affluence à l’instant de l’envoi (Alexis, 2026-11-24) : 1 h en heure forte, plus longue en zone creuse.
-    const dureeMinutes = dureeEnchereMinutes(maintenant, (await deps.chargerEvenementsAffluence?.().catch(() => [])) ?? []);
+    const dureeMinutes = dureeEnchereMinutes(maintenant, evenementsAffluence);
     choix.action = { ...choix.action, dureeMinutes };
     // La division est aussi portée par l'ordre (`reductions`) : le prix de base est relu juste avant l'envoi (tendance du marché).
     if (nonVentes > 0) choix.action = { ...choix.action, prix: prixDepartAjuste(choix.action.prix, nonVentes), reductions: nonVentes };

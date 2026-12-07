@@ -252,7 +252,7 @@ export function creerEmetteur(deps: DependancesReseau): (ordre: Action) => Promi
     if (ordre.type !== 'enchere' || ordre.prixFixe === true || ordre.idCarteSite === undefined || ordre.rarete === undefined) return emettreBrut(ordre)
     const lue = await relireTendance(ordre.idCarteSite, ordre.rarete)
     if ('classe' in lue) return lue
-    const depart = prixDepartSelonTendance(lue.valeur, lue.tendance)
+    const depart = prixDepartSelonTendance(lue.valeur, lue.tendance, ordre.coefDepart)
     if (depart === null) return { classe: 'passee', codeHttp: null, cause: 'prix du marché trop bas pour une mise en vente' }
     const prix = prixDepartAjuste(depart.prix, ordre.reductions ?? 0)
     // Cadence : 0,2 s plus gigue entre la lecture et l’envoi, comme entre deux requêtes quelconques.

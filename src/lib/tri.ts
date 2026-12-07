@@ -1,6 +1,6 @@
 // Préférences du joueur (amis et thèmes). L'assistant de tri et les statuts ont été retirés le 2026-11-14 :
 // les étiquettes du site et les favoris font foi.
-import { prixDepartSelonTendance } from './prixTendance';
+import { coefValide, prixDepartSelonTendance } from './prixTendance';
 import type { TendancePrix } from './lectureApi';
 import { PLAFOND_DEFAUSSE_MAX, PLAFOND_DEFAUSSE_MIN, PLAFOND_VALEUR_DEFAUSSE } from '../config/prix';
 import type { Carte } from './collection';
@@ -31,6 +31,8 @@ export interface Preferences {
   amis: Ami[];
   /** Plafond de défausse réglé par le joueur (1 à 20) ; absent : valeur par défaut de `config/prix.ts`. */
   plafondDefausse?: number;
+  /** Part de la valeur moyenne prise comme prix de départ (0,1 à 0,9) ; absent : 0,75 (Alexis, 2026-12-07). */
+  coefDepart?: number;
   /** Mode des étiquettes ; absent : `suspendre` (la pose reste coupée tant que le joueur ne la rétablit pas). */
   modeEtiquettes?: ModeEtiquettes;
 }
@@ -47,6 +49,11 @@ export function plafondDefausse(preferences: Pick<Preferences, 'plafondDefausse'
   return typeof v === 'number' && Number.isInteger(v) && v >= PLAFOND_DEFAUSSE_MIN && v <= PLAFOND_DEFAUSSE_MAX ? v : PLAFOND_VALEUR_DEFAUSSE;
 }
 
+/** Coefficient de départ effectif : la valeur réglée si elle est valide, sinon 0,75. */
+export function coefDepart(preferences: Pick<Preferences, 'coefDepart'>): number {
+  return coefValide(preferences.coefDepart);
+}
+
 export const preferencesParDefaut = (): Preferences => ({ version: 2, mesThemes: [], amis: [] });
 
 export function valeurDeCarte(carte: Pick<Carte, 'valeurMarchande'>): number | null {
@@ -54,8 +61,8 @@ export function valeurDeCarte(carte: Pick<Carte, 'valeurMarchande'>): number | n
 }
 
 /** Prix de départ par la règle de tendance (`prixTendance.ts`) ; sans tendance connue, règle de base. */
-export function prixDepart(valeur: number, tendance?: TendancePrix | null): number | null {
-  return prixDepartSelonTendance(valeur, tendance)?.prix ?? null;
+export function prixDepart(valeur: number, tendance?: TendancePrix | null, coef?: number): number | null {
+  return prixDepartSelonTendance(valeur, tendance, coef)?.prix ?? null;
 }
 
 /**
@@ -95,7 +102,7 @@ const estListeTextes = (v: unknown): v is string[] => Array.isArray(v) && v.ever
 // Valide des préférences stockées ; retourne les valeurs par défaut si elles sont illisibles.
 export function lirePreferences(brut: unknown): Preferences {
   if (typeof brut !== 'object' || brut === null) return preferencesParDefaut();
-  const { version, mesThemes, amis, plafondDefausse: plafond, modeEtiquettes: mode } = brut as Partial<Preferences>;
+  const { version, mesThemes, amis, plafondDefausse: plafond, modeEtiquettes: mode, coefDepart: coef } = brut as Partial<Preferences>;
   const amisValides =
     Array.isArray(amis) && amis.every((a) => typeof a === 'object' && a !== null && typeof a.nom === 'string' && estListeTextes(a.themes));
   if (version !== 2 || !estListeTextes(mesThemes) || !amisValides) return preferencesParDefaut();
@@ -106,7 +113,8 @@ export function lirePreferences(brut: unknown): Preferences {
   });
   const base: Preferences = { version, mesThemes, amis: amisLus };
   const avecPlafond: Preferences = typeof plafond === 'number' && plafondDefausse({ plafondDefausse: plafond }) === plafond ? { ...base, plafondDefausse: plafond } : base;
-  return mode !== undefined && MODES_ETIQUETTES.includes(mode) ? { ...avecPlafond, modeEtiquettes: mode } : avecPlafond;
+  const avecCoef: Preferences = typeof coef === 'number' && coefValide(coef) === coef ? { ...avecPlafond, coefDepart: coef } : avecPlafond;
+  return mode !== undefined && MODES_ETIQUETTES.includes(mode) ? { ...avecCoef, modeEtiquettes: mode } : avecCoef;
 }
 
 const cleAmi = (nom: string): string => normaliser(nom.trim());

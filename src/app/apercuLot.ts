@@ -8,7 +8,7 @@ import { raisonPause } from '../lib/reprise';
 import { LIBELLE_LIMITE_ENCHERES, LIBELLE_VERIFICATION_HUMAINE } from '../lib/journal';
 import { CODES_ARRET, CODE_CONFLIT, type EtatFile, type RaisonArret } from '../lib/file';
 import { construireLot, type Config, type LotConstruit } from '../lib/lot';
-import { modeEtiquettes, plafondDefausse, preferencesParDefaut, type Preferences } from '../lib/tri';
+import { coefDepart, modeEtiquettes, plafondDefausse, preferencesParDefaut, type Preferences } from '../lib/tri';
 
 /** Nombre maximal de lignes d’actions affichées (SC-025). */
 const LIGNES_MAX = 100;
@@ -251,11 +251,14 @@ export function configDuLot(
   ventesSite: { enCours: number; max: number } | null = null,
   prixSite: { idsCartesSite: Record<string, string>; tendances: Record<string, TendancePrix> } | null = null,
   sansPrix: readonly string[] = [],
+  heureForte?: boolean,
 ): Config {
   return {
+    ...(heureForte === undefined ? {} : { heureForte }),
     ...(prixSite ? { idsCartesSite: prixSite.idsCartesSite, tendances: prixSite.tendances } : {}),
     maxVentesSimultanees: CONFIG_PRIX.maxVentesSimultanees,
     plafondDefausse: plafondDefausse(preferences),
+    coefDepart: coefDepart(preferences),
     sansPrix,
     mesThemes: preferences.mesThemes,
     modeEtiquettes: modeEtiquettes(preferences),

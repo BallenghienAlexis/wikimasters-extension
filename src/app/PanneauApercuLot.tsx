@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { CONFIG_PRIX } from '../config/prix';
-import type { EvenementVente } from '../lib/affluence';
+import { estHeureForte, type EvenementVente } from '../lib/affluence';
 import type { Action, CarteEcartee, FamilleLot, Registre, TypesDisponibles } from '../lib/actions';
 import type { Collection } from '../lib/collection';
 import { typesDisponibles } from '../lib/contrat';
@@ -249,7 +249,7 @@ const PanneauApercuLot: React.FC<Props> = ({
     setDecochees(new Set());
     setFavorisBascules(new Set());
     setFavorisRefuses(new Set());
-    const config = { ...configDuLot(preferences, ventesSiteLues, prixSite, sansPrix), selection: versSelection(collection.cartes, choix) };
+    const config = { ...configDuLot(preferences, ventesSiteLues, prixSite, sansPrix, estHeureForte(maintenant, ventes)), selection: versSelection(collection.cartes, choix) };
     setEtat(preparerLot(collection, r, dispo, config));
     let apercu: ApercuEtiquettes | null = null;
     if (r !== null) {

@@ -55,6 +55,10 @@ export interface Config {
   /** Identifiant local → `card_id` du site et dernière tendance mémorisée (état de synchro) : estimation du prix et relecture avant l’envoi. */
   idsCartesSite?: Readonly<Record<string, string>>
   tendances?: Readonly<Record<string, TendancePrix>>
+  /** Heure forte au moment du lot (Alexis, 2026-12-07) : `true` ou inconnu, plus chères d’abord ; `false` (temps libre), moins chères d’abord. */
+  heureForte?: boolean
+  /** Part de la valeur moyenne prise comme prix de départ (réglage du joueur) ; absent : 0,75. */
+  coefDepart?: number
   /** Plafond de valeur de défausse réglé par le joueur ; absent : `PLAFOND_VALEUR_DEFAUSSE` (5). */
   plafondDefausse?: number
   /** Cartes dont aucun prix n’a été trouvé sur le site (relevé récent sans valeur) : défaussables malgré la valeur inconnue (Alexis, 2026-11-23). */
@@ -321,7 +325,7 @@ export function construireEncheres(
       ecarter('valeur-absente')
       continue
     }
-    const prix = c.prixCible ?? prixDepart(valeur, config.tendances?.[c.id])
+    const prix = c.prixCible ?? prixDepart(valeur, config.tendances?.[c.id], config.coefDepart)
     if (prix === null || !Number.isSafeInteger(prix) || prix < 1) {
       ecarter('prix-invalide')
       continue
@@ -347,14 +351,19 @@ export function construireEncheres(
     valides.push({ carte: c, prix, valeur, idExemplaire })
   }
 
-  valides.sort((a, b) => b.prix - a.prix || b.valeur - a.valeur || comparer(a.carte.id, b.carte.id))
+  // Priorité (Alexis, 2026-12-07) : fréquence des ventes réussies de la carte sur le marché (tous joueurs, `ventes4` de
+  // `price-history`, 4 semaines), puis prix le plus haut. Fréquence inconnue (aucune tendance relevée) = 0.
+  const frequence = (id: string): number => config.tendances?.[id]?.ventes4 ?? 0
+  // À égalité, heure forte : prix le plus haut d’abord ; temps libre : le plus bas d’abord (règle d’Alexis du 2026-11-11).
+  const sens = config.heureForte === false ? -1 : 1
+  valides.sort((a, b) => frequence(b.carte.id) - frequence(a.carte.id) || sens * (b.prix - a.prix) || sens * (b.valeur - a.valeur) || comparer(a.carte.id, b.carte.id))
   const occupation = placesEncheres(config, enVente)
   const places = Math.max(0, Math.floor(occupation.max - occupation.occupees))
   const actions: Action[] = []
   valides.forEach(({ carte, prix, idExemplaire }, rang) => {
     if (rang < places) {
       const idCarteSite = config.idsCartesSite?.[carte.id]
-      actions.push({ type: 'enchere', idCarte: carte.id, idExemplaire, prix, ...(idCarteSite !== undefined && typeof carte.rarete === 'string' ? { idCarteSite, rarete: carte.rarete } : {}), ...(carte.prixCible != null ? { prixFixe: true } : {}) })
+      actions.push({ type: 'enchere', idCarte: carte.id, idExemplaire, prix, ...(config.coefDepart !== undefined ? { coefDepart: config.coefDepart } : {}), ...(idCarteSite !== undefined && typeof carte.rarete === 'string' ? { idCarteSite, rarete: carte.rarete } : {}), ...(carte.prixCible != null ? { prixFixe: true } : {}) })
     }
     else ecartees.push({ idCarte: carte.id, titre: carte.titre, raison: 'en-attente-place' })
   })

@@ -11,7 +11,7 @@ import type { Carte, Collection } from './collection'
 import { construireEncheres, type Config } from './lot'
 import { estProposablePourDefausse, precocher } from './selectionLot'
 import type { TendancePrix } from './lectureApi'
-import { plafondDefausse, type Preferences } from './tri'
+import { coefDepart, plafondDefausse, type Preferences } from './tri'
 
 export interface EntreeChoix {
   collection: Collection
@@ -27,6 +27,8 @@ export interface EntreeChoix {
   titresRetires?: ReadonlySet<string>
   /** Retente cet exemplaire seulement (enchère terminée sans vente : la même carte est remise en vente moins chère). */
   seulementExemplaire?: string
+  /** Heure forte à l’envoi (ordre des cartes : plus chères d’abord en heure forte, moins chères en temps libre). */
+  heureForte?: boolean
   /** Identifiant local → `card_id` du site et dernière tendance mémorisée : relecture du prix juste avant l’envoi. */
   idsCartesSite?: Readonly<Record<string, string>>
   tendances?: Readonly<Record<string, TendancePrix>>
@@ -48,6 +50,8 @@ export function choisirProchaineEnchere(e: EntreeChoix): { action: Extract<Actio
   const config: Config = {
     maxVentesSimultanees: CONFIG_PRIX.maxVentesSimultanees,
     plafondDefausse: plafondDefausse(e.preferences),
+    coefDepart: coefDepart(e.preferences),
+    ...(e.heureForte === undefined ? {} : { heureForte: e.heureForte }),
     mesThemes: e.preferences.mesThemes,
     longueurMaxEtiquette: null,
     nomsExistants: [],

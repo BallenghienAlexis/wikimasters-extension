@@ -34,10 +34,10 @@ describe('valeurDeCarte', () => {
 describe('prixDepart', () => {
   it.each([
     [5, null],
-    [6, 1],
-    [40, 10],
-    [100, 25],
-    [1000, 250],
+    [6, 4],
+    [40, 30],
+    [100, 75],
+    [1000, 750],
   ])('valeur %i donne %j (règle de base, sans tendance)', (valeur, attendu) => {
     expect(prixDepart(valeur)).toBe(attendu);
   });
