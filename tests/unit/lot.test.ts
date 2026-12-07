@@ -3,7 +3,7 @@ import type { Action, TypeAction, TypesDisponibles } from '../../src/lib/actions
 import { TYPES_ACTION } from '../../src/lib/actions'
 import type { Carte, Collection } from '../../src/lib/collection'
 import { collectionVide } from '../../src/lib/collection'
-import { ETIQUETTE_A_CLASSER, construireLot, limiterEncheres, type Config } from '../../src/lib/lot'
+import { ETIQUETTE_A_CLASSER, construireLot, echangeGarde, limiterEncheres, type Config } from '../../src/lib/lot'
 import type { Registre } from '../../src/lib/actions'
 import { registreVide } from '../../src/lib/registre'
 
@@ -62,6 +62,17 @@ describe('« #À échanger » déjà posées gardées (réévaluation, consigne 
     const attendu = [{ type: 'retrait-etiquette', idCarte: 'a', idExemplaire: 'ex-a', nomEtiquette: '#À échanger Léa' }]
     expect(retraits(construireLot(coll(carte('a')), posee, config({ amis: [{ nom: 'Tom', themes: ['musique'] }] }), TOUS))).toEqual(attendu)
     expect(retraits(construireLot(coll(carte('a')), posee, config({ amis, modeEtiquettes: 'retirer-tout' }), TOUS))).toEqual(attendu)
+  })
+  it('n’est pas retirée quand la carte devient « à classer » ni quand l’ami ne suit plus ses thèmes', () => {
+    expect(retraits(construireLot(coll(carte('a', { description: '' })), posee, config({ amis }), TOUS))).toEqual([])
+    expect(retraits(construireLot(coll(carte('a')), posee, config({ amis: [{ nom: 'Léa', themes: [] }] }), TOUS))).toEqual([])
+  })
+  it('nom tolérant : sans « # », avec « ## » ou en minuscules', () => {
+    for (const nom of ['À échanger Léa', '##À échanger Léa', '#à échanger léa']) {
+      expect(echangeGarde(carte('a'), nom, amis)).toBe(true)
+    }
+    expect(echangeGarde(carte('a'), '#À échanger Tom', amis)).toBe(false)
+    expect(echangeGarde(carte('a'), '#Chien', amis)).toBe(false)
   })
   it('les autres étiquettes qui ne sont plus attendues restent retirées', () => {
     const r = registre([{ ex: 'ex-a', nom: '#À échanger Léa' }, { ex: 'ex-a', nom: '#Chat' }], { '#À échanger Léa': 'e1', '#Chat': 'e2' })

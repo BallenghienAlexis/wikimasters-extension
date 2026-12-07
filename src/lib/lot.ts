@@ -131,12 +131,13 @@ function etiquettesEchange(carte: Carte, themes: readonly string[], amis: readon
 
 /**
  * « #À échanger <nom> » déjà posée, gardée même quand elle n'est plus attendue (consigne d'Alexis du 2026-12-02 pour la réévaluation
- * de la collection, carte de décision du 2026-12-06) : des thèmes qui changent ne cassent pas un échange en cours avec un ami.
+ * de la collection) : des thèmes qui changent, ceux de la carte ou ceux que suit l'ami, ne cassent pas un échange en cours ; la carte peut même
+ * être devenue « à classer ».
  * Elle reste retirable si la carte devient favorite, si cet ami n'est plus dans la liste, ou par le mode `retirer-tout` (vu par l'appelant).
- * Nom tolérant (« ## » de tête, casse) comme sur le site.
+ * Nom tolérant (0 à 2 « # » de tête, casse) comme `cleNomEtiquette`.
  */
 export function echangeGarde(carte: Carte, nom: string, amis: readonly Ami[] | undefined): boolean {
-  const ami = /^#{1,2}\s*à échanger\s+(.+)$/iu.exec(nom.normalize('NFC'))?.[1]
+  const ami = /^#{0,2}\s*à échanger\s+(.+)$/iu.exec(nom.normalize('NFC'))?.[1]
   if (ami === undefined || estFavori(carte)) return false
   const cle = cleNom(ami.trim())
   return (amis ?? []).some((a) => cleNom(a.nom.trim()) === cle)

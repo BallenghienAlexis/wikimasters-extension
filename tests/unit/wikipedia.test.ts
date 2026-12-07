@@ -255,6 +255,41 @@ describe('creerPlanificateur', () => {
     expect(vus.filter((t) => t !== '')).toEqual(['F1', 'F2']);
   });
 
+  it('annuler ne coupe pas un titre de réévaluation en vol ni la file de réévaluation', async () => {
+    const signaux: boolean[] = [];
+    let liberer: () => void = () => undefined;
+    const porte = new Promise<void>((r) => { liberer = r; });
+    let premier = true;
+    const vus: string[] = [];
+    const transport: Transport = async (url, s) => {
+      vus.push(/titles=([^&]*)/.exec(url)?.[1] ?? '');
+      if (premier) { premier = false; await porte; signaux.push(s.aborted); }
+      return reponseOk(url, s);
+    };
+    const p = creerPlanificateur({ chargerCache: async () => cacheVide(), surCache: () => undefined, attendre: sansPause, transport });
+    p.reevaluer(['R1', 'R2']);
+    for (let i = 0; i < 20 && vus.length === 0; i++) await new Promise((r) => setTimeout(r, 1));
+    p.annuler();
+    liberer();
+    await attendreFin(p);
+    expect(signaux).toEqual([false]);
+    expect(vus.filter((t) => t !== '')).toEqual(['R1', 'R2']);
+  });
+
+  it('une suspension vide la file de réévaluation, et une nouvelle réévaluation reste sans effet', async () => {
+    let appels = 0;
+    const transport: Transport = async () => { appels++; return { status: 429, json: async () => ({}) }; };
+    const p = creerPlanificateur({ chargerCache: async () => cacheVide(), surCache: () => undefined, attendre: sansPause, transport });
+    p.reevaluer(['R1', 'R2', 'R3']);
+    await attendreFin(p);
+    expect(p.etat().suspendue).toContain('429');
+    expect(p.etat().fond).toBe(0);
+    p.reevaluer(['R4']);
+    await attendreFin(p);
+    expect(appels).toBe(1);
+    expect(p.etat().fond).toBe(0);
+  });
+
   it('reste suspendu après un 429, même si on redemande', async () => {
     let appels = 0;
     const transport: Transport = async () => { appels++; return { status: 429, json: async () => ({}) }; };
