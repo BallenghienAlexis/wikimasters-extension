@@ -1,9 +1,9 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import type { Registre } from '../lib/actions';
 import type { Collection } from '../lib/collection';
 import { typesDisponibles } from '../lib/contrat';
 import { rejouerGardees, type BilanRejeu } from '../lib/rejouerGardees';
-import type { Preferences } from '../lib/tri';
+import { modeEtiquettes, type Preferences } from '../lib/tri';
 import { configDuLot, NB } from './apercuLot';
 
 interface Props {
@@ -24,6 +24,10 @@ const RejouerGardees: React.FC<Props> = ({ collection, registre, preferences }) 
   const [bilan, setBilan] = useState<BilanRejeu | null>(null);
   const [erreur, setErreur] = useState<string | null>(null);
   const dispo = useMemo(() => typesDisponibles(), []);
+  // Le bilan ne vaut que pour l'état qui l'a produit : il disparaît quand la collection, le registre ou les préférences changent.
+  useEffect(() => {
+    setBilan(null);
+  }, [collection, registre, preferences]);
 
   const rejouer = (): void => {
     try {
@@ -56,12 +60,15 @@ const RejouerGardees: React.FC<Props> = ({ collection, registre, preferences }) 
       {bilan !== null && (
         <div className="mt-3 text-sm" aria-live="polite" data-testid="bilan-rejeu">
           {bilan.actions.length === 0 ? (
-            <p>Rien à changer : les favoris et les « #À échanger » sont déjà alignés sur les thèmes actuels.</p>
+            <p>
+              Rien à changer : les favoris et les « #À échanger » sont déjà alignés sur les thèmes actuels.
+              {modeEtiquettes(preferences) !== 'poser' ? ' Le mode des étiquettes n’est pas « poser » : les poses sont suspendues (Réglages).' : ''}
+            </p>
           ) : (
             <>
               <p>
                 {pluriel(bilan.cartes, 'carte concernée', 'cartes concernées')}
-                {NB}: {pluriel(bilan.favorisPoses, 'mise en favori', 'mises en favori')}, {pluriel(bilan.echangesPoses, '« #À échanger » à poser', '« #À échanger » à poser')},{' '}
+                {NB}: {pluriel(bilan.favorisPoses, 'mise en favori', 'mises en favori')}, {pluriel(bilan.favorisRetires, 'favori à retirer', 'favoris à retirer')}, {pluriel(bilan.echangesPoses, '« #À échanger » à poser', '« #À échanger » à poser')},{' '}
                 {pluriel(bilan.echangesRetires, '« #À échanger » à retirer', '« #À échanger » à retirer')}.
               </p>
               {amis.length > 0 && (

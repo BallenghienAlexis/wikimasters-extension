@@ -9,23 +9,13 @@
 import type { Action, Registre, TypesDisponibles } from './actions'
 import type { Collection } from './collection'
 import { construireLot, type Config } from './lot'
-import { cleNomEtiquette } from './registre'
 
-const PREFIXE_ECHANGE = '#À échanger '
-
-/** Étiquette d'échange (nom tolérant : 0 à 2 « # » de tête, casse). */
+/** Étiquette d'échange (nom tolérant : 0 à 2 « # » de tête, casse, forme Unicode). */
 export const estEtiquetteEchange = (nom: string): boolean => /^#{0,2}\s*à échanger\s+\S/iu.test(nom.normalize('NFC'))
 
 /** Nom de l'ami d'une étiquette d'échange. */
 export function amiDeEtiquette(nom: string): string {
   return /^#{0,2}\s*à échanger\s+(.+)$/iu.exec(nom.normalize('NFC'))?.[1]?.trim() ?? nom
-}
-
-export interface LigneRejeu {
-  idCarte: string
-  /** Ami concerné (étiquette d'échange), ou `null` pour un favori. */
-  ami: string | null
-  sens: 'pose' | 'retrait'
 }
 
 export interface BilanRejeu {
@@ -79,5 +69,3 @@ export function rejouerGardees(collection: Collection, registre: Registre, confi
   bilan.cartes = cartes.size
   return bilan
 }
-
-export { PREFIXE_ECHANGE, cleNomEtiquette }
