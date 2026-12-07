@@ -100,7 +100,10 @@ export function lirePreferences(brut: unknown): Preferences {
     Array.isArray(amis) && amis.every((a) => typeof a === 'object' && a !== null && typeof a.nom === 'string' && estListeTextes(a.themes));
   if (version !== 2 || !estListeTextes(mesThemes) || !amisValides) return preferencesParDefaut();
   // `quittes` illisible : ignoré (jamais une raison de rejeter les préférences).
-  const amisLus = amis.map((a) => (a.quittes === undefined || estListeTextes(a.quittes) ? a : { nom: a.nom, themes: a.themes }));
+  const amisLus = amis.map((a) => {
+    if (a.quittes === undefined || (estListeTextes(a.quittes) && a.quittes.length <= MAX_THEMES_QUITTES)) return a;
+    return estListeTextes(a.quittes) ? { ...a, quittes: a.quittes.slice(-MAX_THEMES_QUITTES) } : { nom: a.nom, themes: a.themes };
+  });
   const base: Preferences = { version, mesThemes, amis: amisLus };
   const avecPlafond: Preferences = typeof plafond === 'number' && plafondDefausse({ plafondDefausse: plafond }) === plafond ? { ...base, plafondDefausse: plafond } : base;
   return mode !== undefined && MODES_ETIQUETTES.includes(mode) ? { ...avecPlafond, modeEtiquettes: mode } : avecPlafond;

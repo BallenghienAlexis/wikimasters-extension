@@ -135,6 +135,7 @@ function etiquettesEchange(carte: Carte, themes: readonly string[], amis: readon
  * Elle reste retirable si la carte devient favorite, si cet ami n'est plus dans la liste, par le mode `retirer-tout` (vu par l'appelant),
  * et, réponse d'Alexis du 2026-12-07 (« les retirer si l'ami ne suit plus ce thème »), si le joueur a retiré à cet ami un thème
  * (`quittes`, noté ici) que la carte porte encore. Un thème quitté que la carte ne porte plus ne dit rien de l'origine : gardée.
+ * Toujours gardée pour une carte attribuée à la main à cet ami (`ami`) ou devenue « à classer ».
  * Nom tolérant (0 à 2 « # » de tête, casse) comme `cleNomEtiquette`.
  */
 export function echangeGarde(carte: Carte, nom: string, amis: readonly Ami[] | undefined): boolean {
@@ -143,6 +144,8 @@ export function echangeGarde(carte: Carte, nom: string, amis: readonly Ami[] | u
   const cle = cleNom(nomAmi.trim())
   const ami = (amis ?? []).find((a) => cleNom(a.nom.trim()) === cle)
   if (ami === undefined) return false
+  // Attribuée à la main à cet ami (édition locale, jamais écrasée), ou carte « à classer » (précision du 2026-12-07) : gardée.
+  if (cleNom((carte.ami ?? '').trim()) === cle || estACLasser(carte)) return true
   const suivis = new Set(ami.themes)
   const quittes = (ami.quittes ?? []).filter((t) => !suivis.has(t))
   if (quittes.length === 0) return true

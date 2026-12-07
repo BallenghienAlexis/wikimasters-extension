@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Carte } from '../../src/lib/collection';
 import { themesDeCarte } from '../../src/lib/themes';
-import { amisConcernes, fusionnerAmisInitiaux, lirePreferences, noterThemesQuittes, plafondDefausse, preferencesParDefaut, prixDepart, themesAimesDesFavoris, valeurDeCarte, type Preferences } from '../../src/lib/tri';
+import { amisConcernes, fusionnerAmisInitiaux, lirePreferences, MAX_THEMES_QUITTES, noterThemesQuittes, plafondDefausse, preferencesParDefaut, prixDepart, themesAimesDesFavoris, valeurDeCarte, type Preferences } from '../../src/lib/tri';
 
 const carte = (surcharge: Partial<Carte> = {}): Carte => ({
   id: 'c1',
@@ -181,6 +181,8 @@ describe('thèmes quittés par un ami (Alexis, 2026-12-07)', () => {
     expect(noterThemesQuittes(prefs([{ nom: 'Léa', themes: ['chien'] }]), prefs([])).amis).toEqual([])
     const lues = lirePreferences({ version: 2, mesThemes: [], amis: [{ nom: 'Léa', themes: ['pont'], quittes: [3] }] })
     expect(lues.amis).toEqual([{ nom: 'Léa', themes: ['pont'] }])
+    const longue = Array.from({ length: MAX_THEMES_QUITTES + 5 }, (_, i) => `t${i}`)
+    expect(lirePreferences({ version: 2, mesThemes: [], amis: [{ nom: 'Léa', themes: [], quittes: longue }] }).amis[0]?.quittes).toEqual(longue.slice(-MAX_THEMES_QUITTES))
   })
   it('la fusion des amis initiaux garde la trace', () => {
     const p = prefs([{ nom: 'Léa', themes: ['pont'], quittes: ['chien'] }])

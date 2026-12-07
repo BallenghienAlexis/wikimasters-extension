@@ -82,7 +82,16 @@ describe('« #À échanger » déjà posées gardées (réévaluation, consigne 
     }
   })
   it('la carte devenue « à classer » garde l’étiquette même si l’ami a quitté un ancien thème', () => {
-    expect(retraits(construireLot(coll(carte('a', { description: '' })), posee, config({ amis: [{ nom: 'Léa', themes: [], quittes: ['animaux'] }] }), TOUS))).toEqual([])
+    const lea = { nom: 'Léa', themes: [], quittes: ['animaux'] }
+    expect(retraits(construireLot(coll(carte('a', { description: '' })), posee, config({ amis: [lea] }), TOUS))).toEqual([])
+    // « À classer » parce que l’ancienne étiquette est encore posée, alors que la carte parle toujours de chiens.
+    expect(retraits(construireLot(coll(carte('a', { etiquettesSite: ['#À classer'] })), posee, config({ amis: [lea] }), TOUS))).not.toContainEqual(
+      expect.objectContaining({ nomEtiquette: '#À échanger Léa' }),
+    )
+  })
+  it('une carte attribuée à la main à l’ami garde l’étiquette malgré un thème quitté ; une étiquette du site quittée compte', () => {
+    expect(echangeGarde(carte('a', { ami: 'léa' }), '#À échanger Léa', [{ nom: 'Léa', themes: [], quittes: ['animaux'] }])).toBe(true)
+    expect(echangeGarde(carte('a', { etiquettesSite: ['Tibet'] }), '#À échanger Léa', [{ nom: 'Léa', themes: [], quittes: ['site:Tibet'] }])).toBe(false)
   })
   it('nom tolérant : sans « # », avec « ## » ou en minuscules', () => {
     for (const nom of ['À échanger Léa', '##À échanger Léa', '#à échanger léa']) {
