@@ -175,27 +175,38 @@ test.describe('SC-011 : vérification Wikipédia', () => {
       requetes.push(route.request().url());
       await route.fulfill({ status: 200, contentType: 'application/json', body: '{}' });
     });
-    // Une carte avec un thème local (« moto ») et des cartes sans thème : seules les secondes sont lues en arrière-plan.
+    // Cartes sans thème (lecture de fond), puis réévaluation des cartes possédées déjà classées (« moto », audit du 2026-12-06) ;
+    // une carte qui n'est plus possédée n'est jamais lue.
     await chargerCartes(pageCollection, [
       { id: 'a', titre: 'Zorglub fictif', description: 'secret fictif' },
       { id: 'b', titre: 'Bidule fictif', description: 'autre secret fictif' },
       { id: 'c', titre: 'Moto fictive', description: 'une moto de collection' },
+      { id: 'd', titre: 'Voiture fictive', description: 'une voiture de collection', idsSite: null, quantite: 0 },
     ]);
     for (const o of ONGLETS.filter((x) => x.id !== 'collection')) {
       await allerA(pageCollection, o.id);
       await pageCollection.waitForTimeout(1500);
     }
-    // Lecture de fond (2026-11-15) : les cartes sans thème sont vérifiées partout, mais seuls ces deux hôtes sont joints.
-    for (const u of requetes) expect(u).toMatch(/^https:\/\/(fr\.wikipedia|www\.wikidata)\.org\/w\/api\.php\?/);
-    expect(requetes.length).toBeGreaterThan(0);
-    // Titre seul : le paramètre `titles` (ou `search`) est un titre de carte sans thème, jamais une description ni une carte avec thème.
-    for (const u of requetes) {
+    const titreDe = (u: string): string | null => {
       const params = new URL(u).searchParams;
-      const titre = params.get('titles') ?? params.get('search');
-      if (titre !== null) expect(['Zorglub fictif', 'Bidule fictif']).toContain(titre);
+      return params.get('titles') ?? params.get('search');
+    };
+    // La réévaluation finit par lire la carte classée, hors de la Collection.
+    await expect.poll(() => requetes.map(titreDe).includes('Moto fictive'), { timeout: 20_000 }).toBe(true);
+    // Lecture de fond (2026-11-15) : les cartes sont vérifiées partout, mais seuls ces deux hôtes sont joints.
+    for (const u of requetes) expect(u).toMatch(/^https:\/\/(fr\.wikipedia|www\.wikidata)\.org\/w\/api\.php\?/);
+    // Titre seul : le paramètre `titles` (ou `search`) est un titre de carte possédée, jamais une description.
+    for (const u of requetes) {
+      const titre = titreDe(u);
+      if (titre !== null) expect(['Zorglub fictif', 'Bidule fictif', 'Moto fictive']).toContain(titre);
       expect(u).not.toContain('secret');
-      expect(u).not.toContain('Moto');
+      expect(u).not.toContain('collection');
+      expect(u).not.toContain('Voiture');
     }
+    // Les cartes sans thème passent avant la réévaluation.
+    const titres = requetes.map(titreDe).filter((t): t is string => t !== null);
+    expect(titres.slice(titres.indexOf('Moto fictive')).every((t) => t === 'Moto fictive')).toBe(true);
+    expect(titres.slice(0, titres.indexOf('Moto fictive'))).toEqual(expect.arrayContaining(['Zorglub fictif', 'Bidule fictif']));
     // Dans la vue liste de la Collection, la mention de vérification reste affichée (titre seul).
     await allerA(pageCollection, 'collection');
     for (const u of requetes) expect(u).toMatch(/^https:\/\/(fr\.wikipedia|www\.wikidata)\.org\/w\/api\.php\?/);

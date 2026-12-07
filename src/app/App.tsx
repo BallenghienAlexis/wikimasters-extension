@@ -129,7 +129,7 @@ const App: React.FC = () => {
         <Onglets actif={actif} onChoisir={aller} />
 
         <BandeauActivite />
-        <VerificationFond cartes={collection.cartes} prete={chargee && !blocage} onCache={donnees.appliquerCacheWiki} />
+        <VerificationFond cartes={collection.cartes} prete={chargee && !blocage} cache={donnees.cacheWikiLu ? donnees.cacheWiki : null} onCache={donnees.appliquerCacheWiki} />
         {/* Attend le cache IA : sans lui, une carte classée par l'IA semblerait sans thème et son résumé serait demandé pour rien. */}
         <LectureResumes cartes={collection.cartes} prete={chargee && !blocage && donnees.cacheIALu} />
 
