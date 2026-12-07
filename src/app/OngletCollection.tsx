@@ -13,6 +13,7 @@ import GraphiqueEvolution from './GraphiqueEvolution';
 import TableauCartes, { valeurDeTri, type EtatTri } from './TableauCartes';
 import FiltresCollection from './FiltresCollection';
 import VerificationWikipedia from './VerificationWikipedia';
+import RejouerGardees from './RejouerGardees';
 import type { DonneesPage } from './useDonneesPage';
 
 export const TAILLE_PAGE = 200;
@@ -36,7 +37,7 @@ const CLASSE_BOUTON = 'inline-flex min-h-11 cursor-pointer items-center rounded 
  * n’y est montée que dans cette vue liste, pour les cartes affichées (pages de 200).
  */
 const OngletCollection: React.FC<Props> = ({ donnees, filtres, theme, limite, revision, onFiltres, onTheme, onLimite }) => {
-  const { collection, cacheWiki, appliquerCacheWiki, editer, preferences } = donnees;
+  const { collection, cacheWiki, appliquerCacheWiki, editer, preferences, registre } = donnees;
   // Relevés de prix de la dernière synchro : pour savoir quelles cartes n’ont aucun prix trouvé (verdict de défausse).
   const [maintenantPrix] = useState(() => Date.now());
   const [prixLus, setPrixLus] = useState<EtatOrdonnanceur['prix']>({});
@@ -101,6 +102,8 @@ const OngletCollection: React.FC<Props> = ({ donnees, filtres, theme, limite, re
       </p>
 
       <VerificationWikipedia titres={titresConsultes} onCache={appliquerCacheWiki} />
+
+      <RejouerGardees collection={collection} registre={registre} preferences={preferences} />
 
       <SectionRepliable
         id="liste-cartes"
