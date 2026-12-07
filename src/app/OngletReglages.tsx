@@ -1,12 +1,13 @@
 import React from 'react';
 import { enregistrerAffichage } from '../lib/stockage';
-import { modeEtiquettes, plafondDefausse } from '../lib/tri';
+import { coefDepart, modeEtiquettes, plafondDefausse } from '../lib/tri';
 import { copieDesEtiquettes } from '../lib/sauvegardeEtiquettes';
 import type { Donnees } from '../lib/sauvegarde';
 import ClassementIA from './ClassementIA';
 import EtiquettesPreexistantes from './EtiquettesPreexistantes';
 import ModeEtiquettes from './ModeEtiquettes';
 import PlafondDefausse from './PlafondDefausse';
+import CoefficientDepart from './CoefficientDepart';
 import { lancerSuppressionEtiquettes } from './pilotageLots';
 import ReinitialisationGlobale from './ReinitialisationGlobale';
 import ReglageAnimations from './ReglageAnimations';
@@ -81,6 +82,17 @@ const OngletReglages: React.FC<Props> = ({ donnees, onImportee, synchroPc }) => 
           />
         ) : (
           <p className="py-2 text-sm text-muted">Le plafond se règle une fois la collection lue.</p>
+        )}
+      </SectionRepliable>
+
+      <SectionRepliable id="reglage-coef-depart" titre="Prix de départ des enchères" resume={`${Math.round(coefDepart(preferences) * 100)}${NB}% de la valeur moyenne`}>
+        {preferencesLues ? (
+          <CoefficientDepart
+            coef={coefDepart(preferences)}
+            onChange={(valeur) => enregistrerLesPreferences({ ...preferences, coefDepart: valeur }, 'Enregistrement du prix de départ impossible.')}
+          />
+        ) : (
+          <p className="py-2 text-sm text-muted">Le prix de départ se règle une fois les préférences lues.</p>
         )}
       </SectionRepliable>
 
