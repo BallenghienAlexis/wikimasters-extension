@@ -130,6 +130,19 @@ function etiquettesEchange(carte: Carte, themes: readonly string[], amis: readon
 }
 
 /**
+ * « #À échanger <nom> » déjà posée, gardée même quand elle n'est plus attendue (consigne d'Alexis du 2026-12-02 pour la réévaluation
+ * de la collection, carte de décision du 2026-12-06) : des thèmes qui changent ne cassent pas un échange en cours avec un ami.
+ * Elle reste retirable si la carte devient favorite, si cet ami n'est plus dans la liste, ou par le mode `retirer-tout` (vu par l'appelant).
+ * Nom tolérant (« ## » de tête, casse) comme sur le site.
+ */
+export function echangeGarde(carte: Carte, nom: string, amis: readonly Ami[] | undefined): boolean {
+  const ami = /^#{1,2}\s*à échanger\s+(.+)$/iu.exec(nom.normalize('NFC'))?.[1]
+  if (ami === undefined || estFavori(carte)) return false
+  const cle = cleNom(ami.trim())
+  return (amis ?? []).some((a) => cleNom(a.nom.trim()) === cle)
+}
+
+/**
  * Carte « à classer » (Alexis, 2026-11-15) : aucun thème fiable, ou l’ancienne étiquette « #À classer » est encore sur le site (elle est alors retirée).
  * Elle est écartée de toute vente, défausse et échange tant qu’elle n’est pas classée.
  */
@@ -456,6 +469,7 @@ export function construireLot(
 
       for (const nom of presents) {
         if (attendu.has(nom)) continue
+        if (modeEtiq !== 'retirer-tout' && echangeGarde(c, nom, config.amis)) continue
         if (dispo('retrait-etiquette')) retraits.push({ type: 'retrait-etiquette', idCarte: c.id, idExemplaire, nomEtiquette: nom })
         else nonDispo = true
       }

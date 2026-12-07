@@ -42,6 +42,35 @@ const types = (...t: TypeAction[]): TypesDisponibles => new Set(t)
 const de = (a: Action[], type: TypeAction) => a.filter((x) => x.type === type)
 // Les cartes de ces tests ont le thème #Chien (description par défaut).
 
+describe('« #À échanger » déjà posées gardées (réévaluation, consigne du 2026-12-02)', () => {
+  const amis = [{ nom: 'Léa', themes: ['musique'] }]
+  const posee = registre([{ ex: 'ex-a', nom: '#À échanger Léa' }], { '#À échanger Léa': 'e1' })
+  // Thèmes changés : la carte parle maintenant de chiens (#Chien), plus d'un thème suivi par Léa.
+  const retraits = (lot: ReturnType<typeof construireLot>) => de(lot.actions, 'retrait-etiquette')
+
+  it('n’est pas retirée quand les thèmes de la carte ne la désignent plus pour cet ami', () => {
+    expect(retraits(construireLot(coll(carte('a')), posee, config({ amis }), TOUS))).toEqual([])
+  })
+  it('est retirée si la carte devient favorite', () => {
+    for (const extra of [{ favori: true }, { choixFavori: true }] as const) {
+      expect(retraits(construireLot(coll(carte('a', extra)), posee, config({ amis }), TOUS))).toEqual([
+        { type: 'retrait-etiquette', idCarte: 'a', idExemplaire: 'ex-a', nomEtiquette: '#À échanger Léa' },
+      ])
+    }
+  })
+  it('est retirée si l’ami n’est plus dans la liste, ou en mode « tout retirer »', () => {
+    const attendu = [{ type: 'retrait-etiquette', idCarte: 'a', idExemplaire: 'ex-a', nomEtiquette: '#À échanger Léa' }]
+    expect(retraits(construireLot(coll(carte('a')), posee, config({ amis: [{ nom: 'Tom', themes: ['musique'] }] }), TOUS))).toEqual(attendu)
+    expect(retraits(construireLot(coll(carte('a')), posee, config({ amis, modeEtiquettes: 'retirer-tout' }), TOUS))).toEqual(attendu)
+  })
+  it('les autres étiquettes qui ne sont plus attendues restent retirées', () => {
+    const r = registre([{ ex: 'ex-a', nom: '#À échanger Léa' }, { ex: 'ex-a', nom: '#Chat' }], { '#À échanger Léa': 'e1', '#Chat': 'e2' })
+    expect(retraits(construireLot(coll(carte('a')), r, config({ amis }), TOUS))).toEqual([
+      { type: 'retrait-etiquette', idCarte: 'a', idExemplaire: 'ex-a', nomEtiquette: '#Chat' },
+    ])
+  })
+})
+
 describe('garde-fous (étiquettes du site = vérité, 2026-11-14)', () => {
   it('une carte sans thème reconnu n’a aucune étiquette (jamais « À classer ») et est signalée, favori compris', () => {
     for (const favori of [false, true]) {
