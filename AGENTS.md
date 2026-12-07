@@ -195,7 +195,7 @@ Tout code qui clique, envoie un formulaire ou appelle l'API interne du site à l
 
 ## Versionnage (Alexis, 2026-11-25)
 
-Version courante : **1.11.0** (2026-12-07, voir `package.json`), au format `MAJEUR.MINEUR.CORRECTIF` (semver ; chaque nombre n'est pas plafonné à 9, `1.10.10` est valide). Source de vérité : `package.json` ; `public/manifest.json` (le numéro que Chrome affiche) et `package-lock.json` doivent porter la même valeur (test `tests/unit/version.test.ts`, qui fait échouer la CI sinon). La version est affichée en bas de Réglages.
+Version courante : **1.12.0** (2026-12-07, voir `package.json`), au format `MAJEUR.MINEUR.CORRECTIF` (semver ; chaque nombre n'est pas plafonné à 9, `1.10.10` est valide). Source de vérité : `package.json` ; `public/manifest.json` (le numéro que Chrome affiche) et `package-lock.json` doivent porter la même valeur (test `tests/unit/version.test.ts`, qui fait échouer la CI sinon). La version est affichée en bas de Réglages.
 
 - **`fix`** : +0.0.1 (`1.10.15` → `1.10.16`).
 - **`feat`** : +0.1.0 et le dernier nombre revient à 0 (`1.10.15` → `1.11.0`).
