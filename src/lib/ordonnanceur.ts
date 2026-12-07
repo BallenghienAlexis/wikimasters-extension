@@ -24,13 +24,13 @@ import { absenceDeVenteProuvee, absenceDeVenteRecente, analyserPage, analyserPri
 export const PAUSE_APRES_ARRET_MS = PAUSE_LOTS_MS;
 /** Une carte passée par le joueur est redemandée dans 1 jour. */
 export const REPORT_CARTE_PASSEE_MS = 86_400_000;
-/** Un prix du marché relevé (valeur ou absence de vente constatée) est périmé après 7 jours et re-relevé (Alexis, 2026-11-24). */
-export const ancienneteMaxPrixMs = 7 * 86_400_000;
+/** Un prix du marché relevé (valeur ou absence de vente constatée) est périmé après 30 jours et re-relevé (Alexis, 2026-12-07, avant : 7 jours). */
+export const ancienneteMaxPrixMs = 30 * 86_400_000;
 /** Une carte sans route de prix (404) ou sans relevé exploitable n’est pas redemandée avant 30 jours. */
 /** Prix relevés au plus par passage de l'étape Prix quand l'appelant n'impose rien (Alexis, 2026-11-26) ; le reste attend la synchro suivante. */
 export const MAX_PRIX_PAR_PASSAGE = 100;
 export const memoireSansRoutePrixMs = 30 * 86_400_000;
-/** Durée de validité d’un relevé : 7 jours s’il porte une valeur ou une absence de vente constatée, 30 jours sinon (404, carte passée). */
+/** Durée de validité d’un relevé : 30 jours pour tous (valeur, absence de vente, 404, carte passée ; Alexis, 2026-12-07). */
 export function peremptionPrixMs(r: Pick<PrixReleve, 'valeur' | 'sansVente' | 'sansRoute'> | undefined): number {
   if (r === undefined) return ancienneteMaxPrixMs;
   if (r.sansRoute === true) return memoireSansRoutePrixMs;
@@ -697,8 +697,11 @@ export async function synchroniser(deps: DependancesSynchro): Promise<ResultatSy
   function candidatsPrix(): Carte[] {
     const maintenant = horloge.now();
     const fraiche = (r: PrixReleve | undefined): r is PrixReleve => r !== undefined && maintenant - r.releveLe <= peremptionPrixMs(r);
-    const absentes: Carte[] = [];
+    // Ordre (Alexis, 2026-12-07) : 1) cartes jamais relevées, 2) relevés périmés (les plus anciens d'abord), 3) relevés d'ancien format
+    // sans valeur (`v` absent), relus une fois. Une carte qui a déjà un relevé à jour, même sans vente, n'est jamais relue.
+    const nouvelles: Carte[] = [];
     const perimees: Carte[] = [];
+    const ancienFormat: Carte[] = [];
     const anciennete = (c: Carte): number => etat.prix[c.id]?.releveLe ?? 0;
     for (const c of parId.values()) {
       // Une carte absente de la lecture du jour (vendue, défaussée) n’a plus de route de prix : le site répondrait 403.
@@ -706,14 +709,13 @@ export async function synchroniser(deps: DependancesSynchro): Promise<ResultatSy
       if (!c.rarete || !etat.cardIds[c.id]) continue;
       const rec = etat.prix[c.id];
       // Une valeur saisie à la main n'est jamais redemandée ; une valeur automatique suit son relevé (`alignerValeursAutomatiques`).
-      const saisieMain = aValeurSaisie(c);
-      const aJour = c.valeurMarchande === null ? fraiche(rec) && rec.valeur === null && rec.v === 2 : fraiche(rec);
-      if (!saisieMain && !aJour) {
-        (c.valeurMarchande === null ? absentes : perimees).push(c);
-      }
+      if (aValeurSaisie(c)) continue;
+      if (rec === undefined) nouvelles.push(c);
+      else if (!fraiche(rec)) perimees.push(c);
+      else if (rec.valeur === null && rec.v !== 2 && c.valeurMarchande === null) ancienFormat.push(c);
     }
     perimees.sort((a, b) => anciennete(a) - anciennete(b));
-    return [...absentes, ...perimees];
+    return [...nouvelles, ...perimees, ...ancienFormat];
   }
 
   /** Enchères en cours sur le site : une requête, sans effet sur le compteur d'échecs. */

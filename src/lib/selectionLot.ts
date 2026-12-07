@@ -53,7 +53,7 @@ export function idsSansPrixConfirme(
 }
 
 /** Fraîcheur du relevé « aucun prix » pour proposer une défausse : une semaine (la défausse est définitive). */
-export const FRAICHEUR_SANS_PRIX_MS = 7 * 86_400_000
+export const FRAICHEUR_SANS_PRIX_MS = 30 * 86_400_000
 /** Cartes sans prix que la pré-coche défausserait (hors règles de garde). Plus de plafond de nombre (Alexis, 2026-11-24). */
 export function resumerSansPrix(cartes: readonly Carte[], preferences: Preferences, sansPrix: ReadonlySet<string>): { nombre: number } {
   let nombre = 0

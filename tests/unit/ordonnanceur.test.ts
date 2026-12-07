@@ -554,27 +554,27 @@ describe('ordonnanceur — critère 3 : prix', () => {
     expect(demandes.length).toBeGreaterThan(0);
   });
 
-  it('la périodicité est de 7 jours', () => {
-    expect(ancienneteMaxPrixMs).toBe(7 * JOUR);
+  it('la périodicité est de 30 jours', () => {
+    expect(ancienneteMaxPrixMs).toBe(30 * JOUR);
   });
 
-  it('rafraîchit les prix de plus de 7 jours, les plus anciens d’abord, et laisse les récents', async () => {
+  it('rafraîchit les prix de plus de 30 jours, les plus anciens d’abord, et laisse les récents', async () => {
     const cartes = [1, 2, 3, 4].map((n) => carteLocale(n, { valeurMarchande: 50 + n }));
     const collection = collectionDe(cartes);
     const ids = Object.fromEntries(cartes.map((c, i) => [c.id, `card-${i + 1}`]));
     const etat = etatLu(collection, ids);
-    etat.prix[idCarte(1)] = { valeur: 51, releveLe: T0 - 8 * JOUR };
-    etat.prix[idCarte(2)] = { valeur: 52, releveLe: T0 - 20 * JOUR };
-    etat.prix[idCarte(3)] = { valeur: 53, releveLe: T0 - 6 * JOUR }; // 6 jours : encore frais
+    etat.prix[idCarte(1)] = { valeur: 51, releveLe: T0 - 35 * JOUR };
+    etat.prix[idCarte(2)] = { valeur: 52, releveLe: T0 - 50 * JOUR };
+    etat.prix[idCarte(3)] = { valeur: 53, releveLe: T0 - 20 * JOUR }; // 20 jours : encore frais
     etat.prix[idCarte(4)] = { valeur: 54, releveLe: T0 - 1 * JOUR };
     const b = banc(siteFictif(4), collection, etat);
     const r = await synchroniser(b.deps);
     expect(cheminsPrix(b).map((c) => /card-(\d)/.exec(c)![1])).toEqual(['2', '1']);
     expect(r.etat.prix[idCarte(2)]?.releveLe).toBeGreaterThanOrEqual(T0);
-    expect(r.etat.prix[idCarte(3)]?.releveLe).toBe(T0 - 6 * JOUR);
+    expect(r.etat.prix[idCarte(3)]?.releveLe).toBe(T0 - 20 * JOUR);
   });
 
-  it('une carte sans route de prix (404) reste mémorisée 30 jours, pas 7', async () => {
+  it('une carte sans route de prix (404) reste mémorisée 30 jours', async () => {
     const cartes = [carteLocale(1, {})];
     const collection = collectionDe(cartes);
     const etat = etatLu(collection, { [idCarte(1)]: 'card-1' });
@@ -584,9 +584,23 @@ describe('ordonnanceur — critère 3 : prix', () => {
     expect(cheminsPrix(b)).toEqual([]);
   });
 
+  it('file des prix : cartes jamais relevées, puis relevés périmés ; une carte déjà relevée sans vente n’est pas relue (Alexis, 2026-12-07)', async () => {
+    const cartes = [1, 2, 3, 4].map((n) => carteLocale(n, n === 4 ? {} : { valeurMarchande: 50 + n }));
+    const collection = collectionDe(cartes);
+    const ids = Object.fromEntries(cartes.map((c, i) => [c.id, `card-${i + 1}`]));
+    const etat = etatLu(collection, ids);
+    etat.prix[idCarte(1)] = { valeur: 51, releveLe: T0 - 40 * JOUR, v: 2 }; // périmé
+    // carte 2 : jamais relevée (valeur connue, aucun relevé)
+    etat.prix[idCarte(4)] = { valeur: null, releveLe: T0 - 5 * JOUR, v: 2 }; // déjà relevée sans vente : pas relue
+    etat.prix[idCarte(3)] = { valeur: 53, releveLe: T0 - 45 * JOUR, v: 2 }; // périmé, plus ancien
+    const b = banc(siteFictif(4), collection, etat);
+    await synchroniser(b.deps);
+    expect(cheminsPrix(b).map((c) => /card-(\d)/.exec(c)![1])).toEqual(['2', '3', '1']);
+  });
+
   it.each([
-    ['avec une valeur précédente', { valeur: 52, releveLe: T0 - 20 * JOUR, v: 2 as const }],
-    ['avec une absence de vente constatée', { valeur: null, releveLe: T0 - 20 * JOUR, v: 2 as const, sansVente: true }],
+    ['avec une valeur précédente', { valeur: 52, releveLe: T0 - 40 * JOUR, v: 2 as const }],
+    ['avec une absence de vente constatée', { valeur: null, releveLe: T0 - 40 * JOUR, v: 2 as const, sansVente: true }],
   ])('prix : une carte passée %s est redemandée dans 1 jour', async (_nom, precedent) => {
     const cartes = [carteLocale(1, precedent.valeur === null ? {} : { valeurMarchande: precedent.valeur })];
     const collection = collectionDe(cartes);
@@ -615,7 +629,7 @@ describe('ordonnanceur — critère 3 : prix', () => {
     const cartes = [carteLocale(1, { valeurMarchande: 50 })];
     const collection = collectionDe(cartes);
     const etat = etatLu(collection, { [idCarte(1)]: 'card-1' });
-    etat.prix[idCarte(1)] = { valeur: 50, releveLe: T0 - 20 * JOUR, v: 2 };
+    etat.prix[idCarte(1)] = { valeur: 50, releveLe: T0 - 40 * JOUR, v: 2 };
     const b = banc((chemin) => (chemin.includes('/price-history') ? { statut: 404, json: null } : siteFictif(1)(chemin)), collection, etat);
     const r = await synchroniser(b.deps);
     expect(r.etat.prix[idCarte(1)]?.sansRoute).toBe(true);
@@ -625,11 +639,11 @@ describe('ordonnanceur — critère 3 : prix', () => {
     expect(cheminsPrix(b2)).toEqual([]);
   });
 
-  it('une absence de vente constatée est re-relevée après 7 jours', async () => {
+  it('une absence de vente constatée est re-relevée après 30 jours', async () => {
     const cartes = [carteLocale(1, {})];
     const collection = collectionDe(cartes);
     const etat = etatLu(collection, { [idCarte(1)]: 'card-1' });
-    etat.prix[idCarte(1)] = { valeur: null, releveLe: T0 - 8 * JOUR, v: 2, sansVente: true };
+    etat.prix[idCarte(1)] = { valeur: null, releveLe: T0 - 31 * JOUR, v: 2, sansVente: true };
     const b = banc(siteFictif(1), collection, etat);
     await synchroniser(b.deps);
     expect(cheminsPrix(b).length).toBe(1);
