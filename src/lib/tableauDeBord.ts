@@ -96,7 +96,7 @@ export interface EntreeLignesSante {
   etiquettesLues: number
   /** Dates de relevé des prix connus. */
   releves: readonly number[]
-  /** Nombre de prix à rafraîchir selon la péremption de chaque relevé (7 ou 30 jours) ; à défaut, tous les relevés de plus de 7 jours. */
+  /** Nombre de prix à rafraîchir selon la péremption de chaque relevé (30 jours) ; à défaut, tous les relevés de plus de 30 jours. */
   perimes?: number
   ignorees: number
   maintenant: number
@@ -115,7 +115,7 @@ export function lignesSante(e: EntreeLignesSante): LigneSante[] {
       ? { symbole: '✓', nom: 'Étiquettes', texte: `${accord(e.etiquettesLues, 'étiquette lue', 'étiquettes lues')} à la dernière synchro` }
       : { symbole: '○', nom: 'Étiquettes', texte: 'Aucune étiquette lue' },
     perimes > 0
-      ? { symbole: '○', nom: 'Prix', texte: `${accord(perimes, 'prix à rafraîchir', 'prix à rafraîchir')} (plus de 7 jours)` }
+      ? { symbole: '○', nom: 'Prix', texte: `${accord(perimes, 'prix à rafraîchir', 'prix à rafraîchir')} (plus de 30 jours)` }
       : e.releves.length > 0
         ? { symbole: '✓', nom: 'Prix', texte: `${accord(e.releves.length, 'prix relevé', 'prix relevés')}, tous récents` }
         : { symbole: '○', nom: 'Prix', texte: 'Aucun prix relevé' },
