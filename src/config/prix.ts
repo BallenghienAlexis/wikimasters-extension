@@ -9,21 +9,27 @@ export interface ConfigPrix {
  * Règle du prix de départ selon la tendance du marché (Alexis, 2026-11-21 : « prix variable selon la tendance du marché à
  * réexaminer juste avant de mettre une carte en vente »). Elle remplace la matrice de tranches.
  * - Référence = prix moyen de la dernière semaine (`price-history`), jamais le prix de départ lui-même.
- * - Prix de départ = référence × `coefDepart` (25 %), arrondi par défaut, au moins 1, toujours sous la valeur du marché.
+ * - Prix de départ = référence × `coefDepart` (75 % depuis le 2026-12-07, réglable), arrondi par défaut, au moins 1, toujours sous la valeur du marché.
  * - Hausse (variation ≥ `seuilVariation` %) : on ne poursuit pas la hausse, la référence est la moyenne entre le prix actuel
  *   et celui de la semaine d'avant.
- * - Baisse (variation ≤ −`seuilVariation` %) : départ plus bas, `coefBaisse` (15 %), pour attirer des mises.
+ * - Baisse (variation ≤ −`seuilVariation` %) : départ plus bas, `coefDepart` × `rapportBaisse`, pour attirer des mises.
  * - Peu de ventes (moins de `minVentes` sur 4 semaines) : la moyenne est peu fiable, la référence est à mi-chemin entre le plus
  *   bas de la fourchette et la moyenne.
  */
 export const REGLE_PRIX = {
-  coefDepart: 0.25,
-  coefBaisse: 0.15,
+  /** Part de la référence prise comme prix de départ (Alexis, 2026-12-07 : 75 %, réglable de `COEF_DEPART_MIN` à `COEF_DEPART_MAX`). */
+  coefDepart: 0.75,
+  /** En baisse du marché, le coefficient réglé est multiplié par ce rapport (0,15 / 0,25 avant le 2026-12-07). */
+  rapportBaisse: 0.6,
   seuilVariation: 25,
   minVentes: 3,
   /** Sous cette valeur marchande, aucune mise aux enchères (ancienne première tranche, alignée sur le plafond de défausse + 1). */
   valeurMinVente: 6,
 } as const;
+
+/** Bornes du coefficient de départ réglable (Alexis, 2026-12-07), en fraction de la référence. */
+export const COEF_DEPART_MIN = 0.1;
+export const COEF_DEPART_MAX = 0.9;
 
 /**
  * Plafond de sécurité de l'envoi réel d'une défausse (Alexis, 2026-11-11) : une carte dont la valeur

@@ -11,7 +11,7 @@ import type { Carte, Collection } from './collection'
 import { construireEncheres, type Config } from './lot'
 import { estProposablePourDefausse, precocher } from './selectionLot'
 import type { TendancePrix } from './lectureApi'
-import { plafondDefausse, type Preferences } from './tri'
+import { coefDepart, plafondDefausse, type Preferences } from './tri'
 
 export interface EntreeChoix {
   collection: Collection
@@ -48,6 +48,7 @@ export function choisirProchaineEnchere(e: EntreeChoix): { action: Extract<Actio
   const config: Config = {
     maxVentesSimultanees: CONFIG_PRIX.maxVentesSimultanees,
     plafondDefausse: plafondDefausse(e.preferences),
+    coefDepart: coefDepart(e.preferences),
     mesThemes: e.preferences.mesThemes,
     longueurMaxEtiquette: null,
     nomsExistants: [],

@@ -295,14 +295,19 @@ describe('reseau : enchère avec relecture de la tendance (2026-11-21)', () => {
     const f = vi.fn(async (url: string) => (String(url).endsWith('/price-history') ? reponse(200, historique(100)) : reponse(201, JSON.stringify({ auction_id: 'x' }))))
     const attendre = vi.fn(async () => undefined)
     const r = await creer(f, attendre)(enchereTendance)
-    expect(r).toMatchObject({ classe: 'reussie', prix: 25 })
+    expect(r).toMatchObject({ classe: 'reussie', prix: 75 })
     const appels = f.mock.calls as unknown as [string, RequestInit][]
     expect(appels[0]![0]).toBe(`${ORIGINE}/api/marketplace/cards/${CARTE_SITE}/price-history`)
     expect(appels[0]![1].method).toBe('GET')
     expect(appels[0]![1].headers).toBeUndefined()
     expect(appels[0]![1].credentials).toBe('same-origin')
     expect(attendre).toHaveBeenCalledWith(207)
-    expect(JSON.parse(appels[1]![1].body as string).base_amount).toBe(25)
+    expect(JSON.parse(appels[1]![1].body as string).base_amount).toBe(75)
+  })
+
+  it('utilise le coefficient de départ réglé par le joueur', async () => {
+    const f = vi.fn(async (url: string) => (String(url).endsWith('/price-history') ? reponse(200, historique(100)) : reponse(201, JSON.stringify({ auction_id: 'x' }))))
+    expect(await creer(f)({ ...enchereTendance, coefDepart: 0.5 } as Action)).toMatchObject({ classe: 'reussie', prix: 50 })
   })
 
   it('garantit 0,2 s plus gigue après le départ de l’enchère avant de rendre la main', async () => {
@@ -325,7 +330,7 @@ describe('reseau : enchère avec relecture de la tendance (2026-11-21)', () => {
   it('divise le prix relu par deux autant de fois que de non-ventes', async () => {
     const f = vi.fn(async (url: string) => (String(url).endsWith('/price-history') ? reponse(200, historique(100)) : reponse(201, JSON.stringify({ auction_id: 'x' }))))
     const r = await creer(f)({ ...enchereTendance, reductions: 2 } as Action)
-    expect(r).toMatchObject({ classe: 'reussie', prix: 6 })
+    expect(r).toMatchObject({ classe: 'reussie', prix: 18 })
   })
 
   it('prix cible du joueur (prixFixe) ou ordre sans carte du site : aucune relecture', async () => {
