@@ -75,4 +75,9 @@ describe('« #À échanger » déjà posées (réévaluation, consigne du 2026-1
     expect(calculerEcarts([{ ...c, favori: true }], { amis })[0]?.enTrop).toEqual(['#À échanger Léa'])
     expect(calculerEcarts([c], { amis: [] })[0]?.enTrop).toEqual(['#À échanger Léa'])
   })
+  it('elle redevient un écart quand l’ami ne suit plus un thème que la carte porte encore (Alexis, 2026-12-07)', () => {
+    const c = carte('a', { ...CHIEN, etiquettesSite: ['#Chien', '#À échanger Léa'] })
+    expect(calculerEcarts([c], { amis: [{ nom: 'Léa', themes: ['musique'], quittes: ['animaux'] }] })[0]?.enTrop).toEqual(['#À échanger Léa'])
+    expect(calculerEcarts([c], { amis: [{ nom: 'Léa', themes: ['musique'], quittes: ['pont'] }] })).toEqual([])
+  })
 })

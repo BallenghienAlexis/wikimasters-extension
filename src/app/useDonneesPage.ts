@@ -34,7 +34,7 @@ import { adopterEtiquettesImportees, realignerRegistreSurSite } from './adoption
 import { definirCategoriesWikipedia, definirSignauxWikipedia, definirThemesAppris, definirThemesIA, definirThemesWikipedia, definirTitresLusWikipedia } from '../lib/themes';
 import { etatApprisVide, proposerThemes, type EtatAppris } from '../lib/themesAppris';
 import { cacheIAVide, themesIAParTitre, titresPassesIA, type CacheIA } from '../lib/classificationIA';
-import { preferencesParDefaut, type Preferences } from '../lib/tri';
+import { noterThemesQuittes, preferencesParDefaut, type Preferences } from '../lib/tri';
 import { cacheVide, categoriesParTitre, signauxParTitre, themesParTitre, titresLusParWikipedia, type CacheWikipedia } from '../lib/wikipedia';
 
 const PERIODE_CACHE_MS = 1500;
@@ -257,8 +257,10 @@ export function useDonneesPage() {
   const editer = (id: string, edition: EditionCarte): void => appliquer(appliquerEdition(collection, id, edition));
 
   const enregistrerLesPreferences = (suivantes: Preferences, echec: string): void => {
-    setPreferences(suivantes);
-    enregistrerPreferences(suivantes).catch(() => setMessage(echec));
+    // Un thème retiré à un ami est noté (`quittes`) : ses « #À échanger » déjà posées pour ce thème seront retirées (2026-12-07).
+    const notees = noterThemesQuittes(preferences, suivantes);
+    setPreferences(notees);
+    enregistrerPreferences(notees).catch(() => setMessage(echec));
   };
 
   return {

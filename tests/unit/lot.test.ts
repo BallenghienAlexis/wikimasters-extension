@@ -63,9 +63,26 @@ describe('« #À échanger » déjà posées gardées (réévaluation, consigne 
     expect(retraits(construireLot(coll(carte('a')), posee, config({ amis: [{ nom: 'Tom', themes: ['musique'] }] }), TOUS))).toEqual(attendu)
     expect(retraits(construireLot(coll(carte('a')), posee, config({ amis, modeEtiquettes: 'retirer-tout' }), TOUS))).toEqual(attendu)
   })
-  it('n’est pas retirée quand la carte devient « à classer » ni quand l’ami ne suit plus ses thèmes', () => {
+  it('n’est pas retirée quand la carte devient « à classer »', () => {
     expect(retraits(construireLot(coll(carte('a', { description: '' })), posee, config({ amis }), TOUS))).toEqual([])
-    expect(retraits(construireLot(coll(carte('a')), posee, config({ amis: [{ nom: 'Léa', themes: [] }] }), TOUS))).toEqual([])
+  })
+  it('est retirée quand l’ami ne suit plus un thème que la carte porte encore (Alexis, 2026-12-07)', () => {
+    const attendu = [{ type: 'retrait-etiquette', idCarte: 'a', idExemplaire: 'ex-a', nomEtiquette: '#À échanger Léa' }]
+    // Léa suivait « animaux » (la carte parle de chiens), le joueur le lui a retiré.
+    expect(retraits(construireLot(coll(carte('a')), posee, config({ amis: [{ nom: 'Léa', themes: ['musique'], quittes: ['animaux'] }] }), TOUS))).toEqual(attendu)
+  })
+  it('reste quand le thème quitté n’est pas sur la carte, quand l’ami le suit de nouveau, ou sans trace du retrait', () => {
+    for (const lea of [
+      { nom: 'Léa', themes: ['musique'], quittes: ['pont'] },
+      { nom: 'Léa', themes: ['musique', 'animaux'], quittes: ['animaux'] },
+      { nom: 'Léa', themes: [] },
+    ]) {
+      // Avec « animaux » suivi de nouveau, la carte la désigne : l’étiquette est attendue, donc jamais retirée.
+      expect(retraits(construireLot(coll(carte('a')), posee, config({ amis: [lea] }), TOUS))).toEqual([])
+    }
+  })
+  it('la carte devenue « à classer » garde l’étiquette même si l’ami a quitté un ancien thème', () => {
+    expect(retraits(construireLot(coll(carte('a', { description: '' })), posee, config({ amis: [{ nom: 'Léa', themes: [], quittes: ['animaux'] }] }), TOUS))).toEqual([])
   })
   it('nom tolérant : sans « # », avec « ## » ou en minuscules', () => {
     for (const nom of ['À échanger Léa', '##À échanger Léa', '#à échanger léa']) {
