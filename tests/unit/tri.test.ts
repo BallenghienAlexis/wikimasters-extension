@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Carte } from '../../src/lib/collection';
 import { themesDeCarte } from '../../src/lib/themes';
-import { amisConcernes, fusionnerAmisInitiaux, lirePreferences, plafondDefausse, preferencesParDefaut, prixDepart, themesAimesDesFavoris, valeurDeCarte, type Preferences } from '../../src/lib/tri';
+import { amisConcernes, fusionnerAmisInitiaux, lirePreferences, MAX_THEMES_QUITTES, noterThemesQuittes, plafondDefausse, preferencesParDefaut, prixDepart, themesAimesDesFavoris, valeurDeCarte, type Preferences } from '../../src/lib/tri';
 
 const carte = (surcharge: Partial<Carte> = {}): Carte => ({
   id: 'c1',
@@ -162,3 +162,30 @@ describe('themesAimesDesFavoris', () => {
     expect(themesAimesDesFavoris([carte()])).toEqual([]);
   });
 });
+
+describe('thèmes quittés par un ami (Alexis, 2026-12-07)', () => {
+  const prefs = (amis: Preferences['amis']): Preferences => ({ version: 2, mesThemes: [], amis })
+  it('note un thème retiré, garde les autres amis tels quels et rend les préférences sans changement', () => {
+    const avant = prefs([{ nom: 'Léa', themes: ['chien', 'pont'] }, { nom: 'Tom', themes: ['metal'] }])
+    const apres = prefs([{ nom: 'Léa', themes: ['pont'] }, { nom: 'Tom', themes: ['metal'] }])
+    const notees = noterThemesQuittes(avant, apres)
+    expect(notees.amis).toEqual([{ nom: 'Léa', themes: ['pont'], quittes: ['chien'] }, { nom: 'Tom', themes: ['metal'] }])
+    expect(noterThemesQuittes(apres, apres)).toBe(apres)
+  })
+  it('garde la trace d’un éditeur qui ne la renvoie pas, et l’oublie quand l’ami suit de nouveau le thème', () => {
+    const avant = prefs([{ nom: 'Léa', themes: ['pont'], quittes: ['chien'] }])
+    expect(noterThemesQuittes(avant, prefs([{ nom: 'Léa', themes: [] }])).amis).toEqual([{ nom: 'Léa', themes: [], quittes: ['chien', 'pont'] }])
+    expect(noterThemesQuittes(avant, prefs([{ nom: 'Léa', themes: ['pont', 'chien'] }])).amis).toEqual([{ nom: 'Léa', themes: ['pont', 'chien'] }])
+  })
+  it('un ami retiré de la liste n’est pas noté ; un « quittes » illisible est ignoré à la lecture', () => {
+    expect(noterThemesQuittes(prefs([{ nom: 'Léa', themes: ['chien'] }]), prefs([])).amis).toEqual([])
+    const lues = lirePreferences({ version: 2, mesThemes: [], amis: [{ nom: 'Léa', themes: ['pont'], quittes: [3] }] })
+    expect(lues.amis).toEqual([{ nom: 'Léa', themes: ['pont'] }])
+    const longue = Array.from({ length: MAX_THEMES_QUITTES + 5 }, (_, i) => `t${i}`)
+    expect(lirePreferences({ version: 2, mesThemes: [], amis: [{ nom: 'Léa', themes: [], quittes: longue }] }).amis[0]?.quittes).toEqual(longue.slice(-MAX_THEMES_QUITTES))
+  })
+  it('la fusion des amis initiaux garde la trace', () => {
+    const p = prefs([{ nom: 'Léa', themes: ['pont'], quittes: ['chien'] }])
+    expect(fusionnerAmisInitiaux(p, [{ nom: 'Tom', themes: ['metal'] }]).amis[0]).toEqual({ nom: 'Léa', themes: ['pont'], quittes: ['chien'] })
+  })
+})

@@ -130,6 +130,30 @@ function etiquettesEchange(carte: Carte, themes: readonly string[], amis: readon
 }
 
 /**
+ * « #À échanger <nom> » déjà posée, gardée même quand elle n'est plus attendue (consigne d'Alexis du 2026-12-02 pour la réévaluation
+ * de la collection) : des thèmes de carte qui changent ne cassent pas un échange en cours ; la carte peut même être devenue « à classer ».
+ * Elle reste retirable si la carte devient favorite, si cet ami n'est plus dans la liste, par le mode `retirer-tout` (vu par l'appelant),
+ * et, réponse d'Alexis du 2026-12-07 (« les retirer si l'ami ne suit plus ce thème »), si le joueur a retiré à cet ami un thème
+ * (`quittes`, noté ici) que la carte porte encore. Un thème quitté que la carte ne porte plus ne dit rien de l'origine : gardée.
+ * Toujours gardée pour une carte attribuée à la main à cet ami (`ami`) ou devenue « à classer ».
+ * Nom tolérant (0 à 2 « # » de tête, casse) comme `cleNomEtiquette`.
+ */
+export function echangeGarde(carte: Carte, nom: string, amis: readonly Ami[] | undefined): boolean {
+  const nomAmi = /^#{0,2}\s*à échanger\s+(.+)$/iu.exec(nom.normalize('NFC'))?.[1]
+  if (nomAmi === undefined || estFavori(carte)) return false
+  const cle = cleNom(nomAmi.trim())
+  const ami = (amis ?? []).find((a) => cleNom(a.nom.trim()) === cle)
+  if (ami === undefined) return false
+  // Attribuée à la main à cet ami (édition locale, jamais écrasée), ou carte « à classer » (précision du 2026-12-07) : gardée.
+  if (cleNom((carte.ami ?? '').trim()) === cle || estACLasser(carte)) return true
+  const suivis = new Set(ami.themes)
+  const quittes = (ami.quittes ?? []).filter((t) => !suivis.has(t))
+  if (quittes.length === 0) return true
+  const themesCarte = new Set([...themesDeCarte(carte), ...carte.etiquettesSite.map(cleEtiquetteSite)])
+  return !quittes.some((t) => themesCarte.has(t))
+}
+
+/**
  * Carte « à classer » (Alexis, 2026-11-15) : aucun thème fiable, ou l’ancienne étiquette « #À classer » est encore sur le site (elle est alors retirée).
  * Elle est écartée de toute vente, défausse et échange tant qu’elle n’est pas classée.
  */
@@ -456,6 +480,7 @@ export function construireLot(
 
       for (const nom of presents) {
         if (attendu.has(nom)) continue
+        if (modeEtiq !== 'retirer-tout' && echangeGarde(c, nom, config.amis)) continue
         if (dispo('retrait-etiquette')) retraits.push({ type: 'retrait-etiquette', idCarte: c.id, idExemplaire, nomEtiquette: nom })
         else nonDispo = true
       }

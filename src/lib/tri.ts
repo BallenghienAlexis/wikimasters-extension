@@ -10,7 +10,16 @@ import { parentsDe, THEME_AUTRES, themesDeCarte } from './themes';
 export interface Ami {
   nom: string;
   themes: string[];
+  /**
+   * Thèmes que le joueur a retirés de cet ami ici (onglet Thèmes), et qu'il ne suit pas de nouveau (Alexis, 2026-12-07 :
+   * une « #À échanger » déjà posée est retirée « si l'ami ne suit plus ce thème »). Champ facultatif, sans migration,
+   * noté par `noterThemesQuittes`, propre à ce PC : ni la sauvegarde ni la synchro entre PC ne l'emportent.
+   */
+  quittes?: string[];
 }
+
+/** Au plus autant de thèmes quittés gardés par ami (le catalogue en compte quelques centaines). */
+export const MAX_THEMES_QUITTES = 300;
 
 /** Mode des étiquettes de thème sur le site (Alexis, 2026-11-17) : `poser` (règles normales), `suspendre` (aucune création ni pose, les retraits normaux restent proposés), `retirer-tout` (le lot ne propose que le retrait de toutes les étiquettes posées par l'extension). */
 export type ModeEtiquettes = 'poser' | 'suspendre' | 'retirer-tout';
@@ -90,7 +99,12 @@ export function lirePreferences(brut: unknown): Preferences {
   const amisValides =
     Array.isArray(amis) && amis.every((a) => typeof a === 'object' && a !== null && typeof a.nom === 'string' && estListeTextes(a.themes));
   if (version !== 2 || !estListeTextes(mesThemes) || !amisValides) return preferencesParDefaut();
-  const base: Preferences = { version, mesThemes, amis };
+  // `quittes` illisible : ignoré (jamais une raison de rejeter les préférences).
+  const amisLus = amis.map((a) => {
+    if (a.quittes === undefined || (estListeTextes(a.quittes) && a.quittes.length <= MAX_THEMES_QUITTES)) return a;
+    return estListeTextes(a.quittes) ? { ...a, quittes: a.quittes.slice(-MAX_THEMES_QUITTES) } : { nom: a.nom, themes: a.themes };
+  });
+  const base: Preferences = { version, mesThemes, amis: amisLus };
   const avecPlafond: Preferences = typeof plafond === 'number' && plafondDefausse({ plafondDefausse: plafond }) === plafond ? { ...base, plafondDefausse: plafond } : base;
   return mode !== undefined && MODES_ETIQUETTES.includes(mode) ? { ...avecPlafond, modeEtiquettes: mode } : avecPlafond;
 }
@@ -98,12 +112,35 @@ export function lirePreferences(brut: unknown): Preferences {
 const cleAmi = (nom: string): string => normaliser(nom.trim());
 
 /**
+ * Note les thèmes que le joueur vient de retirer à chaque ami (`quittes`), et oublie ceux qu'il suit de nouveau.
+ * Seuls les amis présents des deux côtés sont comparés (un ami retiré de la liste emporte ses étiquettes d'échange).
+ * Rend `apres` tel quel quand rien ne change.
+ */
+export function noterThemesQuittes(avant: Preferences, apres: Preferences): Preferences {
+  const precedents = new Map(avant.amis.map((a) => [cleAmi(a.nom), a]));
+  let change = false;
+  const amis = apres.amis.map((a) => {
+    const ancien = precedents.get(cleAmi(a.nom));
+    const suivis = new Set(a.themes);
+    const quittes = [...new Set([...(a.quittes ?? ancien?.quittes ?? []), ...(ancien?.themes ?? [])])]
+      .filter((t) => !suivis.has(t))
+      .slice(-MAX_THEMES_QUITTES);
+    const actuels = a.quittes ?? [];
+    if (quittes.length === actuels.length && quittes.every((t, i) => t === actuels[i])) return a;
+    change = true;
+    if (quittes.length === 0) return { nom: a.nom, themes: a.themes };
+    return { ...a, quittes };
+  });
+  return change ? { ...apres, amis } : apres;
+}
+
+/**
  * Ajoute les amis et intérêts initiaux aux préférences : un ami absent est ajouté, un ami présent
  * (même nom, casse et accents ignorés) reçoit les thèmes qui lui manquent. Rien n'est jamais retiré,
  * l'entrée n'est pas modifiée, et l'opération est idempotente.
  */
 export function fusionnerAmisInitiaux(preferences: Preferences, initiaux: readonly Ami[]): Preferences {
-  const amis: Ami[] = preferences.amis.map((a) => ({ nom: a.nom, themes: [...a.themes] }));
+  const amis: Ami[] = preferences.amis.map((a) => ({ nom: a.nom, themes: [...a.themes], ...(a.quittes ? { quittes: [...a.quittes] } : {}) }));
   for (const initial of initiaux) {
     const existant = amis.find((a) => cleAmi(a.nom) === cleAmi(initial.nom));
     if (!existant) {

@@ -3,7 +3,7 @@ import type { Action, TypeAction, TypesDisponibles } from '../../src/lib/actions
 import { TYPES_ACTION } from '../../src/lib/actions'
 import type { Carte, Collection } from '../../src/lib/collection'
 import { collectionVide } from '../../src/lib/collection'
-import { ETIQUETTE_A_CLASSER, construireLot, limiterEncheres, type Config } from '../../src/lib/lot'
+import { ETIQUETTE_A_CLASSER, construireLot, echangeGarde, limiterEncheres, type Config } from '../../src/lib/lot'
 import type { Registre } from '../../src/lib/actions'
 import { registreVide } from '../../src/lib/registre'
 
@@ -41,6 +41,72 @@ const registre = (couples: Registre['couples'] = [], etiquettes: Registre['etiqu
 const types = (...t: TypeAction[]): TypesDisponibles => new Set(t)
 const de = (a: Action[], type: TypeAction) => a.filter((x) => x.type === type)
 // Les cartes de ces tests ont le thème #Chien (description par défaut).
+
+describe('« #À échanger » déjà posées gardées (réévaluation, consigne du 2026-12-02)', () => {
+  const amis = [{ nom: 'Léa', themes: ['musique'] }]
+  const posee = registre([{ ex: 'ex-a', nom: '#À échanger Léa' }], { '#À échanger Léa': 'e1' })
+  // Thèmes changés : la carte parle maintenant de chiens (#Chien), plus d'un thème suivi par Léa.
+  const retraits = (lot: ReturnType<typeof construireLot>) => de(lot.actions, 'retrait-etiquette')
+
+  it('n’est pas retirée quand les thèmes de la carte ne la désignent plus pour cet ami', () => {
+    expect(retraits(construireLot(coll(carte('a')), posee, config({ amis }), TOUS))).toEqual([])
+  })
+  it('est retirée si la carte devient favorite', () => {
+    for (const extra of [{ favori: true }, { choixFavori: true }] as const) {
+      expect(retraits(construireLot(coll(carte('a', extra)), posee, config({ amis }), TOUS))).toEqual([
+        { type: 'retrait-etiquette', idCarte: 'a', idExemplaire: 'ex-a', nomEtiquette: '#À échanger Léa' },
+      ])
+    }
+  })
+  it('est retirée si l’ami n’est plus dans la liste, ou en mode « tout retirer »', () => {
+    const attendu = [{ type: 'retrait-etiquette', idCarte: 'a', idExemplaire: 'ex-a', nomEtiquette: '#À échanger Léa' }]
+    expect(retraits(construireLot(coll(carte('a')), posee, config({ amis: [{ nom: 'Tom', themes: ['musique'] }] }), TOUS))).toEqual(attendu)
+    expect(retraits(construireLot(coll(carte('a')), posee, config({ amis, modeEtiquettes: 'retirer-tout' }), TOUS))).toEqual(attendu)
+  })
+  it('n’est pas retirée quand la carte devient « à classer »', () => {
+    expect(retraits(construireLot(coll(carte('a', { description: '' })), posee, config({ amis }), TOUS))).toEqual([])
+  })
+  it('est retirée quand l’ami ne suit plus un thème que la carte porte encore (Alexis, 2026-12-07)', () => {
+    const attendu = [{ type: 'retrait-etiquette', idCarte: 'a', idExemplaire: 'ex-a', nomEtiquette: '#À échanger Léa' }]
+    // Léa suivait « animaux » (la carte parle de chiens), le joueur le lui a retiré.
+    expect(retraits(construireLot(coll(carte('a')), posee, config({ amis: [{ nom: 'Léa', themes: ['musique'], quittes: ['animaux'] }] }), TOUS))).toEqual(attendu)
+  })
+  it('reste quand le thème quitté n’est pas sur la carte, quand l’ami le suit de nouveau, ou sans trace du retrait', () => {
+    for (const lea of [
+      { nom: 'Léa', themes: ['musique'], quittes: ['pont'] },
+      { nom: 'Léa', themes: ['musique', 'animaux'], quittes: ['animaux'] },
+      { nom: 'Léa', themes: [] },
+    ]) {
+      // Avec « animaux » suivi de nouveau, la carte la désigne : l’étiquette est attendue, donc jamais retirée.
+      expect(retraits(construireLot(coll(carte('a')), posee, config({ amis: [lea] }), TOUS))).toEqual([])
+    }
+  })
+  it('la carte devenue « à classer » garde l’étiquette même si l’ami a quitté un ancien thème', () => {
+    const lea = { nom: 'Léa', themes: [], quittes: ['animaux'] }
+    expect(retraits(construireLot(coll(carte('a', { description: '' })), posee, config({ amis: [lea] }), TOUS))).toEqual([])
+    // « À classer » parce que l’ancienne étiquette est encore posée, alors que la carte parle toujours de chiens.
+    expect(retraits(construireLot(coll(carte('a', { etiquettesSite: ['#À classer'] })), posee, config({ amis: [lea] }), TOUS))).not.toContainEqual(
+      expect.objectContaining({ nomEtiquette: '#À échanger Léa' }),
+    )
+  })
+  it('une carte attribuée à la main à l’ami garde l’étiquette malgré un thème quitté ; une étiquette du site quittée compte', () => {
+    expect(echangeGarde(carte('a', { ami: 'léa' }), '#À échanger Léa', [{ nom: 'Léa', themes: [], quittes: ['animaux'] }])).toBe(true)
+    expect(echangeGarde(carte('a', { etiquettesSite: ['Tibet'] }), '#À échanger Léa', [{ nom: 'Léa', themes: [], quittes: ['site:Tibet'] }])).toBe(false)
+  })
+  it('nom tolérant : sans « # », avec « ## » ou en minuscules', () => {
+    for (const nom of ['À échanger Léa', '##À échanger Léa', '#à échanger léa']) {
+      expect(echangeGarde(carte('a'), nom, amis)).toBe(true)
+    }
+    expect(echangeGarde(carte('a'), '#À échanger Tom', amis)).toBe(false)
+    expect(echangeGarde(carte('a'), '#Chien', amis)).toBe(false)
+  })
+  it('les autres étiquettes qui ne sont plus attendues restent retirées', () => {
+    const r = registre([{ ex: 'ex-a', nom: '#À échanger Léa' }, { ex: 'ex-a', nom: '#Chat' }], { '#À échanger Léa': 'e1', '#Chat': 'e2' })
+    expect(retraits(construireLot(coll(carte('a')), r, config({ amis }), TOUS))).toEqual([
+      { type: 'retrait-etiquette', idCarte: 'a', idExemplaire: 'ex-a', nomEtiquette: '#Chat' },
+    ])
+  })
+})
 
 describe('garde-fous (étiquettes du site = vérité, 2026-11-14)', () => {
   it('une carte sans thème reconnu n’a aucune étiquette (jamais « À classer ») et est signalée, favori compris', () => {

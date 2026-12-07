@@ -36,8 +36,12 @@ export interface EntreeWikipedia {
   regles?: number;
 }
 
-/** À incrémenter quand une règle de mots-clés change : les entrées en cache sont alors relues par la lecture de fond. */
-export const VERSION_REGLES = 4;
+/**
+ * À incrémenter quand une règle de mots-clés change : les entrées en cache sont alors relues par la lecture de fond, pour toutes les
+ * cartes possédées (`titresAReevaluer`). 5 : réévaluation complète de la collection avec le process de thèmes final (consigne
+ * d'Alexis du 2026-12-02, lancée après l'audit du 2026-12-06).
+ */
+export const VERSION_REGLES = 5;
 
 export interface CacheWikipedia {
   version: 1;
@@ -294,6 +298,26 @@ export function ajouterEntree(cache: CacheWikipedia, titre: string, themes: stri
   return { version: 1, entrees: { ...cache.entrees, [titre]: entree } };
 }
 
+/** Entrée absente, ou calculée avec des règles plus anciennes : à relire pour réévaluer la carte (la péremption de 30 jours n'en fait pas partie). */
+const entreeARevoir = (entree: EntreeWikipedia | undefined): boolean =>
+  entree === undefined || entree.nomsPropres !== true || entree.categories === undefined || entree.regles !== VERSION_REGLES;
+
+/**
+ * Titres à relire pour la **réévaluation** de la collection (audit du 2026-12-06) : jamais lus, ou lus avec des règles plus anciennes.
+ * La lecture de fond ne demandait que les cartes sans thème : une carte classée par les mots-clés de son titre gardait pour toujours une
+ * entrée d'anciennes règles (ou aucune), et une hausse de `VERSION_REGLES` ne la relisait pas. Sans doublon, dans l'ordre des titres.
+ */
+export function titresAReevaluer(titres: readonly string[], cache: CacheWikipedia): string[] {
+  const vus = new Set<string>();
+  const resultat: string[] = [];
+  for (const titre of titres) {
+    if (vus.has(titre)) continue;
+    vus.add(titre);
+    if (entreeARevoir(Object.hasOwn(cache.entrees, titre) ? cache.entrees[titre] : undefined)) resultat.push(titre);
+  }
+  return resultat;
+}
+
 /** Titres sans entrée valide dans le cache, sans doublon, dans l'ordre des cartes. */
 export function titresAVerifier(titres: string[], cache: CacheWikipedia, maintenant: number): string[] {
   const vus = new Set<string>();
@@ -303,7 +327,7 @@ export function titresAVerifier(titres: string[], cache: CacheWikipedia, mainten
     vus.add(titre);
     const entree = Object.hasOwn(cache.entrees, titre) ? cache.entrees[titre] : undefined;
     // Une entrée calculée avant le filtre des noms propres est relue une fois.
-    if (entree !== undefined && (entree.nomsPropres !== true || entree.categories === undefined || entree.regles !== VERSION_REGLES)) { resultat.push(titre); continue }
+    if (entree !== undefined && entreeARevoir(entree)) { resultat.push(titre); continue }
     // Une entrée sans thème et sans résumé (ancienne version) est relue une fois pour profiter du résumé.
     if (entree === undefined || entree.signaux === undefined || maintenant - entree.verifieLe >= DUREE_CACHE_MS || (entree.themes.length === 0 && (entree.avecResume !== true || entree.avecWikidata !== true || entree.avecHomonymie !== true || entree.avecNoms !== true))) resultat.push(titre);
   }

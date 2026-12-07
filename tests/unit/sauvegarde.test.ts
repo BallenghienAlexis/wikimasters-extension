@@ -106,6 +106,15 @@ describe('lecture stricte', () => {
 describe('fusion', () => {
   const sauvee = (cartes: Carte[], plus: Partial<Donnees> = {}) => lire(ecrire(donnees(cartes, plus)));
 
+  it('les thèmes quittés d’un ami restent sur ce PC : ni exportés, ni effacés par un import', () => {
+    const ici = donnees([], { preferences: { version: 2, mesThemes: [], amis: [{ nom: 'Ami1', themes: ['tibet'], quittes: ['pont'] }] } });
+    expect(ecrire(ici)).not.toContain('quittes');
+    for (const politique of ['garder-ici', 'remplacer'] as const) {
+      const r = appliquerImport(ici, sauvee([]), politique);
+      expect(r.ok && r.donnees.preferences.amis).toEqual([{ nom: 'Ami1', themes: ['tibet'], quittes: ['pont'] }]);
+    }
+  });
+
   it('PC vide : toutes les cartes arrivent, sans identifiants du site', () => {
     const vide = donnees([], { preferences: { version: 2, mesThemes: [], amis: [] }, ventes: [], syncAuto: false });
     const s = sauvee([carte('a', { })]);

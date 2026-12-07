@@ -3,7 +3,7 @@ import type { SignauxPage } from '../../src/lib/themes';
 import { verifierTitres, type Transport } from '../../src/app/verifierWikipedia';
 import { themesDeCarte, definirThemesWikipedia } from '../../src/lib/themes';
 import { creerPlanificateur } from '../../src/app/verifierWikipedia';
-import { cacheVide, lireEntiteWikidata, lireLibellesWikidata, signauxWikipedia, urlEntiteWikidata, lireReponse, lireReponseWikidata, themesDepuisWikidata, urlRequeteWikidata, themesDepuisCategories, titresAVerifier, urlRequete, urlRequeteHomonymie, lireHomonymie, themesDepuisHomonymie, validerCache, ajouterEntree, DUREE_CACHE_MS } from '../../src/lib/wikipedia';
+import { cacheVide, lireEntiteWikidata, lireLibellesWikidata, signauxWikipedia, urlEntiteWikidata, lireReponse, lireReponseWikidata, themesDepuisWikidata, urlRequeteWikidata, themesDepuisCategories, titresAReevaluer, titresAVerifier, urlRequete, urlRequeteHomonymie, lireHomonymie, themesDepuisHomonymie, validerCache, ajouterEntree, DUREE_CACHE_MS, VERSION_REGLES } from '../../src/lib/wikipedia';
 
 const page = (extra: object) => ({ query: { pages: [{ title: 'X', ...extra }] } });
 
@@ -125,6 +125,18 @@ describe('Wikidata', () => {
   });
 });
 
+describe('réévaluation de la collection (audit du 2026-12-06)', () => {
+  it('relit les titres jamais lus ou lus avec des règles plus anciennes, jamais une entrée à jour, même périmée', () => {
+    let cache = ajouterEntree(cacheVide(), 'À jour', ['chat'], 1000, false, SIG);
+    cache = ajouterEntree(cache, 'Ancienne', ['chat'], 1000, false, SIG);
+    cache = { ...cache, entrees: { ...cache.entrees, Ancienne: { ...cache.entrees.Ancienne!, regles: VERSION_REGLES - 1 } } };
+    expect(titresAReevaluer(['À jour', 'Ancienne', 'Jamais lue', 'Ancienne'], cache)).toEqual(['Ancienne', 'Jamais lue']);
+    // La péremption de 30 jours ne fait pas partie de la réévaluation : elle reste à la file des cartes sans thème et de la liste.
+    expect(titresAVerifier(['À jour'], cache, 1000 + DUREE_CACHE_MS)).toEqual(['À jour']);
+    expect(titresAReevaluer(['À jour'], cache)).toEqual([]);
+  });
+});
+
 describe('verifierTitres', () => {
   const sansPause = async (): Promise<void> => undefined;
   const ok = (categories: string[]): Transport => async () => ({ status: 200, json: async () => page({ categories: categories.map((title) => ({ title })) }) });
@@ -205,6 +217,23 @@ describe('creerPlanificateur', () => {
     expect(p.etat().fond).toBe(0);
   });
 
+  it('la réévaluation passe après la file de fond, et un titre qu’elle attend passe devant si le fond ou la liste le demande', async () => {
+    const vus: string[] = [];
+    const transport: Transport = async (url, s) => { vus.push(/titles=([^&]*)/.exec(url)?.[1] ?? ''); return reponseOk(url, s); };
+    const p = creerPlanificateur({ chargerCache: async () => cacheVide(), surCache: () => undefined, attendre: sansPause, transport });
+    p.reevaluer(['R1', 'R2', 'R3']);
+    p.demander(['F1', 'R3'], true);
+    p.demander(['A', 'R2']);
+    expect(p.etat().fond).toBe(3);
+    await attendreFin(p);
+    expect(vus.filter((t) => t !== '')).toEqual(['A', 'R2', 'F1', 'R3', 'R1']);
+    expect(p.etat().fond).toBe(0);
+    // Un titre déjà tenté n'est jamais redemandé, même par la réévaluation.
+    p.reevaluer(['R1', 'A']);
+    await attendreFin(p);
+    expect(vus.filter((t) => t !== '')).toHaveLength(5);
+  });
+
   it('annuler ne coupe pas la requête de fond en vol ni la file de fond', async () => {
     const signaux: boolean[] = [];
     let liberer: () => void = () => undefined;
@@ -224,6 +253,41 @@ describe('creerPlanificateur', () => {
     await attendreFin(p);
     expect(signaux).toEqual([false]);
     expect(vus.filter((t) => t !== '')).toEqual(['F1', 'F2']);
+  });
+
+  it('annuler ne coupe pas un titre de réévaluation en vol ni la file de réévaluation', async () => {
+    const signaux: boolean[] = [];
+    let liberer: () => void = () => undefined;
+    const porte = new Promise<void>((r) => { liberer = r; });
+    let premier = true;
+    const vus: string[] = [];
+    const transport: Transport = async (url, s) => {
+      vus.push(/titles=([^&]*)/.exec(url)?.[1] ?? '');
+      if (premier) { premier = false; await porte; signaux.push(s.aborted); }
+      return reponseOk(url, s);
+    };
+    const p = creerPlanificateur({ chargerCache: async () => cacheVide(), surCache: () => undefined, attendre: sansPause, transport });
+    p.reevaluer(['R1', 'R2']);
+    for (let i = 0; i < 20 && vus.length === 0; i++) await new Promise((r) => setTimeout(r, 1));
+    p.annuler();
+    liberer();
+    await attendreFin(p);
+    expect(signaux).toEqual([false]);
+    expect(vus.filter((t) => t !== '')).toEqual(['R1', 'R2']);
+  });
+
+  it('une suspension vide la file de réévaluation, et une nouvelle réévaluation reste sans effet', async () => {
+    let appels = 0;
+    const transport: Transport = async () => { appels++; return { status: 429, json: async () => ({}) }; };
+    const p = creerPlanificateur({ chargerCache: async () => cacheVide(), surCache: () => undefined, attendre: sansPause, transport });
+    p.reevaluer(['R1', 'R2', 'R3']);
+    await attendreFin(p);
+    expect(p.etat().suspendue).toContain('429');
+    expect(p.etat().fond).toBe(0);
+    p.reevaluer(['R4']);
+    await attendreFin(p);
+    expect(appels).toBe(1);
+    expect(p.etat().fond).toBe(0);
   });
 
   it('reste suspendu après un 429, même si on redemande', async () => {

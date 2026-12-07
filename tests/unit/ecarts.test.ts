@@ -63,3 +63,21 @@ describe('calculerEcarts', () => {
     expect(e.manquantes).toEqual(['#Chien'])
   })
 })
+
+describe('« #À échanger » déjà posées (réévaluation, consigne du 2026-12-02)', () => {
+  const amis = [{ nom: 'Léa', themes: ['musique'] }]
+  it('une « #À échanger » d’un ami de la liste n’est pas un écart, même si les thèmes ne la désignent plus', () => {
+    const c = carte('a', { ...CHIEN, etiquettesSite: ['#Chien', '##À échanger Léa'] })
+    expect(calculerEcarts([c], { amis })).toEqual([])
+  })
+  it('elle reste un écart pour un favori ou un ami retiré de la liste', () => {
+    const c = carte('a', { ...CHIEN, etiquettesSite: ['#Chien', '#À échanger Léa'] })
+    expect(calculerEcarts([{ ...c, favori: true }], { amis })[0]?.enTrop).toEqual(['#À échanger Léa'])
+    expect(calculerEcarts([c], { amis: [] })[0]?.enTrop).toEqual(['#À échanger Léa'])
+  })
+  it('elle redevient un écart quand l’ami ne suit plus un thème que la carte porte encore (Alexis, 2026-12-07)', () => {
+    const c = carte('a', { ...CHIEN, etiquettesSite: ['#Chien', '#À échanger Léa'] })
+    expect(calculerEcarts([c], { amis: [{ nom: 'Léa', themes: ['musique'], quittes: ['animaux'] }] })[0]?.enTrop).toEqual(['#À échanger Léa'])
+    expect(calculerEcarts([c], { amis: [{ nom: 'Léa', themes: ['musique'], quittes: ['pont'] }] })).toEqual([])
+  })
+})

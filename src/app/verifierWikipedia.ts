@@ -209,7 +209,7 @@ export interface EtatPlanificateur {
   suspendue: string | null;
   faites: number;
   total: number;
-  /** Titres en attente de la lecture de fond (cartes sans thème hors de la liste affichée). */
+  /** Titres en attente de la lecture de fond (cartes sans thème hors de la liste affichée, puis réévaluation de la collection). */
   fond: number;
 }
 
@@ -232,9 +232,14 @@ export interface Planificateur {
   /** Met en file les titres jamais tentés depuis le chargement de la page ; sans effet si c'est suspendu. */
   demander: (titres: string[], fond?: boolean) => void;
   /**
+   * Réévaluation de la collection (audit du 2026-12-06) : met en file, après la liste affichée et les cartes sans thème, les titres
+   * jamais tentés depuis le chargement de la page. Un titre ainsi en attente passe devant si la liste ou la lecture de fond le demande.
+   */
+  reevaluer: (titres: string[]) => void;
+  /**
    * Vue liste quittée : vide la file et coupe la requête en vol ainsi que la suite (Wikidata) du titre en cours ;
    * ces titres seront redemandés au retour. La cadence d'une requête par seconde reste garantie après une annulation.
-   * La file de fond (`demander(titres, true)`) n'est jamais vidée ni coupée par une annulation.
+   * La file de fond (`demander(titres, true)`) et celle de la réévaluation ne sont jamais vidées ni coupées par une annulation.
    */
   annuler: () => void;
   etat: () => EtatPlanificateur;
@@ -264,6 +269,20 @@ export function creerPlanificateur(options: OptionsPlanificateur): Planificateur
   const file: string[] = [];
   // Lecture de fond (toutes les cartes sans thème) : passe après la file de la liste affichée, survit à `annuler`.
   const fileFond: string[] = [];
+  // Réévaluation de la collection : passe après la lecture de fond (les cartes sans thème d'abord), survit à `annuler`.
+  const fileReevaluation: string[] = [];
+  const restantsFond = (): number => fileFond.length + fileReevaluation.length;
+  /** Titre déjà en attente dans une file moins prioritaire que `cible` : il passe dans `cible`. */
+  const fairePasserDevant = (titre: string, cible: string[]): void => {
+    const plusBas = cible === file ? [fileFond, fileReevaluation] : cible === fileFond ? [fileReevaluation] : [];
+    for (const f of plusBas) {
+      const rang = f.indexOf(titre);
+      if (rang === -1) continue;
+      f.splice(rang, 1);
+      cible.push(titre);
+      return;
+    }
+  };
   let courantFond = false;
   const tentes = new Set<string>();
   const ecouteurs = new Set<() => void>();
@@ -279,15 +298,16 @@ export function creerPlanificateur(options: OptionsPlanificateur): Planificateur
   };
 
   async function boucle(): Promise<void> {
-    changer({ enCours: true, faites: 0, total: file.length, fond: fileFond.length });
+    changer({ enCours: true, faites: 0, total: file.length, fond: restantsFond() });
     let echecs = 0;
     try {
       cache ??= await chargerCache();
       if (chargerGraphe !== undefined) graphe ??= await chargerGraphe();
-      while (file.length > 0 || fileFond.length > 0) {
-        courantFond = file.length === 0;
-        const titre = (courantFond ? fileFond.shift() : file.shift()) as string;
-        changer({ fond: fileFond.length });
+      while (file.length > 0 || restantsFond() > 0) {
+        const source = file.length > 0 ? file : fileFond.length > 0 ? fileFond : fileReevaluation;
+        courantFond = source !== file;
+        const titre = source.shift() as string;
+        changer({ fond: restantsFond() });
         if (titresAVerifier([titre], cache, maintenant()).length === 0) continue;
         const debutTitre = maintenant();
         await respecterCadence();
@@ -316,7 +336,7 @@ export function creerPlanificateur(options: OptionsPlanificateur): Planificateur
         // Aucune page lue et aucun arrêt : réponse illisible ou erreur réseau.
         echecs = r.verifiees === 0 ? echecs + 1 : 0;
         if (echecs >= 3) return void changer({ suspendue: MESSAGE_ECHECS });
-        changer(courantFond ? { fond: fileFond.length } : { faites: etat.faites + 1, total: etat.faites + 1 + file.length });
+        changer(courantFond ? { fond: restantsFond() } : { faites: etat.faites + 1, total: etat.faites + 1 + file.length });
       }
     } catch (erreur) {
       // Cause donnée (quota, cache invalide…) : nom et message court seulement, jamais une valeur du cache.
@@ -325,6 +345,7 @@ export function creerPlanificateur(options: OptionsPlanificateur): Planificateur
     } finally {
       file.length = 0;
       fileFond.length = 0;
+      fileReevaluation.length = 0;
       changer({ enCours: false, fond: 0 });
     }
   }
@@ -334,21 +355,26 @@ export function creerPlanificateur(options: OptionsPlanificateur): Planificateur
       if (etat.suspendue !== null) return;
       const cible = fond ? fileFond : file;
       for (const titre of titres) {
-        if (!fond && tentes.has(titre)) {
-          // Déjà en attente dans la file de fond : la liste affichée le fait passer devant.
-          const rang = fileFond.indexOf(titre);
-          if (rang !== -1) {
-            fileFond.splice(rang, 1);
-            file.push(titre);
-          }
+        if (tentes.has(titre)) {
+          // Déjà en attente plus bas : la liste affichée passe devant la lecture de fond, qui passe devant la réévaluation.
+          fairePasserDevant(titre, cible);
           continue;
         }
-        if (tentes.has(titre)) continue;
         tentes.add(titre);
         cible.push(titre);
       }
       if (!etat.enCours && cible.length > 0) void boucle();
-      else if (etat.enCours) changer({ total: etat.faites + file.length, fond: fileFond.length });
+      else if (etat.enCours) changer({ total: etat.faites + file.length, fond: restantsFond() });
+    },
+    reevaluer(titres) {
+      if (etat.suspendue !== null) return;
+      for (const titre of titres) {
+        if (tentes.has(titre)) continue;
+        tentes.add(titre);
+        fileReevaluation.push(titre);
+      }
+      if (!etat.enCours && fileReevaluation.length > 0) void boucle();
+      else if (etat.enCours) changer({ fond: restantsFond() });
     },
     annuler() {
       // Un titre de fond en cours n'est pas coupé : seule la file de la liste affichée est vidée.
@@ -358,7 +384,7 @@ export function creerPlanificateur(options: OptionsPlanificateur): Planificateur
       }
       for (const titre of file) tentes.delete(titre);
       file.length = 0;
-      if (etat.enCours) changer({ total: etat.faites, fond: fileFond.length });
+      if (etat.enCours) changer({ total: etat.faites, fond: restantsFond() });
     },
     etat: () => etat,
     abonner(rappel) {

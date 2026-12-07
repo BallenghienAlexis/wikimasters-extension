@@ -7,7 +7,7 @@
  */
 import type { Carte } from './collection'
 import type { Registre } from './actions'
-import { etiquettesDeCarte, type Config } from './lot'
+import { echangeGarde, etiquettesDeCarte, type Config } from './lot'
 import { cleNomEtiquette, estRefuse } from './registre'
 
 export interface EcartCarte {
@@ -34,7 +34,9 @@ export function calculerEcarts(
     const prevues = new Set(attendues.map(cleNomEtiquette))
     const refusee = (nom: string): boolean => registre !== undefined && c.idsSite !== null && c.idsSite.some((ex) => estRefuse(registre, ex, nom))
     const manquantes = attendues.filter((nom) => !surSite.has(cleNomEtiquette(nom)) && !refusee(nom))
-    const enTrop = [...new Set(c.etiquettesSite)].filter((nom) => !prevues.has(cleNomEtiquette(nom)))
+    // Une « #À échanger » gardée (`echangeGarde`) n'est pas un écart : elle n'est plus retirée quand les thèmes de la carte changent,
+    // seulement si l'ami a quitté un thème que la carte porte encore (ou carte favorite, ami retiré de la liste).
+    const enTrop = [...new Set(c.etiquettesSite)].filter((nom) => !prevues.has(cleNomEtiquette(nom)) && !echangeGarde(c, nom, config?.amis))
     if (manquantes.length > 0 || enTrop.length > 0) {
       ecarts.push({ idCarte: c.id, titre: c.titre, manquantes, enTrop })
     }

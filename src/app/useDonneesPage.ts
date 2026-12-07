@@ -34,7 +34,7 @@ import { adopterEtiquettesImportees, realignerRegistreSurSite } from './adoption
 import { definirCategoriesWikipedia, definirSignauxWikipedia, definirThemesAppris, definirThemesIA, definirThemesWikipedia, definirTitresLusWikipedia } from '../lib/themes';
 import { etatApprisVide, proposerThemes, type EtatAppris } from '../lib/themesAppris';
 import { cacheIAVide, themesIAParTitre, titresPassesIA, type CacheIA } from '../lib/classificationIA';
-import { preferencesParDefaut, type Preferences } from '../lib/tri';
+import { noterThemesQuittes, preferencesParDefaut, type Preferences } from '../lib/tri';
 import { cacheVide, categoriesParTitre, signauxParTitre, themesParTitre, titresLusParWikipedia, type CacheWikipedia } from '../lib/wikipedia';
 
 const PERIODE_CACHE_MS = 1500;
@@ -55,6 +55,8 @@ export function useDonneesPage() {
   const [blocage, setBlocage] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [cacheWiki, setCacheWiki] = useState<CacheWikipedia>(cacheVide);
+  // Vrai une fois le cache Wikipédia relu du stockage : avant, un cache vide ferait croire qu'aucune carte n'a été lue.
+  const [cacheWikiLu, setCacheWikiLu] = useState(false);
   const [cacheIA, setCacheIA] = useState<CacheIA>(cacheIAVide);
   // Thèmes appris des catégories Wikipédia : posés avant l’état, comme les autres surcouches.
   const [apprisEtat, setApprisEtat] = useState<EtatAppris>(etatApprisVide);
@@ -208,6 +210,7 @@ export function useDonneesPage() {
       definirTitresLusWikipedia(titresLusParWikipedia(c));
       definirCategoriesWikipedia(categoriesParTitre(c));
       setCacheWiki(c);
+      setCacheWikiLu(true);
     });
   }, []);
 
@@ -254,13 +257,15 @@ export function useDonneesPage() {
   const editer = (id: string, edition: EditionCarte): void => appliquer(appliquerEdition(collection, id, edition));
 
   const enregistrerLesPreferences = (suivantes: Preferences, echec: string): void => {
-    setPreferences(suivantes);
-    enregistrerPreferences(suivantes).catch(() => setMessage(echec));
+    // Un thème retiré à un ami est noté (`quittes`) : ses « #À échanger » déjà posées pour ce thème seront retirées (2026-12-07).
+    const notees = noterThemesQuittes(preferences, suivantes);
+    setPreferences(notees);
+    enregistrerPreferences(notees).catch(() => setMessage(echec));
   };
 
   return {
     collection, setCollection, chargee, setChargee, blocage, setBlocage, message, setMessage,
-    apprisEtat, appliquerApprisEtat, cacheWiki, appliquerCacheWiki, cacheIA, cacheIALu, appliquerCacheIA, preferences, setPreferences, preferencesLues, enregistrerLesPreferences,
+    apprisEtat, appliquerApprisEtat, cacheWiki, cacheWikiLu, appliquerCacheWiki, cacheIA, cacheIALu, appliquerCacheIA, preferences, setPreferences, preferencesLues, enregistrerLesPreferences,
     ventes, setVentes, etiquettesSite, registre, executionEnCours, registreIllisible, executionIllisible,
     stockageSynchroLu, relireStockageSynchro, noterVente, appliquer, editer,
   };
