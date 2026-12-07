@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import type { Registre } from '../lib/actions';
 import type { Collection } from '../lib/collection';
 import { typesDisponibles } from '../lib/contrat';
@@ -21,20 +21,18 @@ const pluriel = (n: number, un: string, plusieurs: string): string => `${n} ${n 
  * aucune relecture Wikipédia ou Wikidata ; rien n'est envoyé : le lot se vérifie dans l'onglet Lots puis « Lancer ».
  */
 const RejouerGardees: React.FC<Props> = ({ collection, registre, preferences }) => {
-  const [bilan, setBilan] = useState<BilanRejeu | null>(null);
+  // Le bilan ne vaut que pour l'état qui l'a produit : il disparaît quand la collection, le registre ou les préférences changent.
+  const [resultat, setResultat] = useState<{ bilan: BilanRejeu; collection: Collection; registre: Registre; preferences: Preferences } | null>(null);
+  const bilan = resultat !== null && resultat.collection === collection && resultat.registre === registre && resultat.preferences === preferences ? resultat.bilan : null;
   const [erreur, setErreur] = useState<string | null>(null);
   const dispo = useMemo(() => typesDisponibles(), []);
-  // Le bilan ne vaut que pour l'état qui l'a produit : il disparaît quand la collection, le registre ou les préférences changent.
-  useEffect(() => {
-    setBilan(null);
-  }, [collection, registre, preferences]);
 
   const rejouer = (): void => {
     try {
-      setBilan(rejouerGardees(collection, registre, configDuLot(preferences), dispo));
+      setResultat({ bilan: rejouerGardees(collection, registre, configDuLot(preferences), dispo), collection, registre, preferences });
       setErreur(null);
     } catch {
-      setBilan(null);
+      setResultat(null);
       setErreur('Calcul impossible.');
     }
   };
