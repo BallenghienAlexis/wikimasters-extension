@@ -136,7 +136,7 @@ const SelectionVenteDefausse: React.FC<Props> = ({ cartes, choix, plafond, sansP
                 />
               </label>
             )}
-            {x.choix === 'vendre' && <span className="text-sm text-muted">{conseilLancement(c.valeurMarchande, maintenant, ventes, detailConseil)}</span>}
+            {x.choix === 'vendre' && <span className="text-sm text-muted">{force10Min ? 'mode « Enchères à 10 min » : durée forcée à 10 min, sans attendre l’affluence' : conseilLancement(c.valeurMarchande, maintenant, ventes, detailConseil)}</span>}
           </fieldset>
         ) : (
           <span className="text-sm text-muted">Non proposable</span>

@@ -123,7 +123,7 @@ describe('cycle de suivi des mises en vente', () => {
     for (const encheres10Min of [async () => false, undefined, async () => { throw new Error('stockage') }]) {
       const m = monde({ reponses: [ok([])], relance: true, ...(encheres10Min ? { encheres10Min } : {}) })
       await m.suivi.cycle()
-      // 10 h UTC un mardi de novembre : 11 h à Paris, zone creuse par défaut (3 h), sauf heure forte (1 h).
+      // 17/11 à 10 h UTC : quel que soit le fuseau, l’affluence donne 1 h, 3 h ou plus, jamais 10 min sans empiètement.
       expect((m.etat.ordres[0] as { dureeMinutes?: number }).dureeMinutes).not.toBe(10)
     }
   })
