@@ -16,7 +16,7 @@ const carte: Carte = {
 }
 const vente = (id: string, finDans: number) => ({ id, card_id: `ex-${id}`, base_amount: 50, current_bid: null, effective_bid: 50, created_at: iso(T0), end_at: iso(T0 + finDans), card: { wikipedia_title: `T${id}` } })
 
-function monde(opts: { reponses: Array<{ statut: number; json: unknown }>; relance?: boolean; resultat?: ResultatAction; visible?: boolean; actif?: boolean; synchroRecente?: boolean; pauseLots?: number; lotEnCours?: boolean; etat?: EtatOrdonnanceur; surcouches?: () => Promise<void>; preferences?: Preferences; carte?: Carte; synchroPcAJour?: () => Promise<boolean> }) {
+function monde(opts: { reponses: Array<{ statut: number; json: unknown }>; relance?: boolean; resultat?: ResultatAction; visible?: boolean; actif?: boolean; synchroRecente?: boolean; pauseLots?: number; lotEnCours?: boolean; etat?: EtatOrdonnanceur; surcouches?: () => Promise<void>; preferences?: Preferences; carte?: Carte; synchroPcAJour?: () => Promise<boolean>; encheres10Min?: () => Promise<boolean> }) {
   let t = T0
   // Le bail du suivi est le sien : celui de la synchro globale (tenu ou non) ne le concerne pas.
   let bailValeur: number | null = null
@@ -41,6 +41,7 @@ function monde(opts: { reponses: Array<{ statut: number; json: unknown }>; relan
     enregistrerEtatSuivi: async (e) => void (etat.suiviEtat = e),
     lotEnCours: async () => opts.lotEnCours ?? false,
     ...(opts.synchroPcAJour ? { synchroPcAJour: opts.synchroPcAJour } : {}),
+    ...(opts.encheres10Min ? { encheres10Min: opts.encheres10Min } : {}),
     route: '/api/marketplace?page=1&limit=50&sort=recent&mine=1',
     relanceActive: async () => opts.relance ?? false,
     chargerSuivi: async () => etat.suivi,
@@ -112,6 +113,19 @@ describe('cycle de suivi des mises en vente', () => {
     expect(m.etat.ordres[0]).toMatchObject({ type: 'enchere', idExemplaire: 'ex-c' })
     expect(m.etat.lancements[0]).toMatchObject({ resultat: 'reussie', titre: 'Berger allemand' })
     expect(delai).toBe(2000)
+  })
+  it('relance : mode « enchères à 10 min » coché, durée forcée à 10 min malgré l’affluence', async () => {
+    const m = monde({ reponses: [ok([])], relance: true, encheres10Min: async () => true })
+    await m.suivi.cycle()
+    expect(m.etat.ordres[0]).toMatchObject({ type: 'enchere', dureeMinutes: 10 })
+  })
+  it('relance : mode décoché, absent ou illisible, durée selon l’affluence (jamais 10 min imposées)', async () => {
+    for (const encheres10Min of [async () => false, undefined, async () => { throw new Error('stockage') }]) {
+      const m = monde({ reponses: [ok([])], relance: true, ...(encheres10Min ? { encheres10Min } : {}) })
+      await m.suivi.cycle()
+      // 10 h UTC un mardi de novembre : 11 h à Paris, zone creuse par défaut (3 h), sauf heure forte (1 h).
+      expect((m.etat.ordres[0] as { dureeMinutes?: number }).dureeMinutes).not.toBe(10)
+    }
   })
   it('relance : 409 « déjà en vente ou plus possédée » écarte l’exemplaire un jour, sans attente d’une minute', async () => {
     const m = monde({ reponses: [ok([])], relance: true, resultat: { classe: 'echec', codeHttp: 409, cause: 'carte déjà en vente ou plus possédée' } })

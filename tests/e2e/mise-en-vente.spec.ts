@@ -28,6 +28,18 @@ test.describe('onglet Mise en vente', () => {
     await expect.poll(() => pageCollection.evaluate(() => chrome.storage.local.get('relanceVentes').then((r) => r.relanceVentes))).toBe(true);
   });
 
+  test('mode « Enchères à 10 min » : désactivé par défaut, s’active et se désactive d’un clic', async ({ pageCollection }) => {
+    await allerA(pageCollection, 'mise-en-vente');
+    const mode = pageCollection.getByRole('switch', { name: /Enchères à 10 min/ });
+    await expect(mode).not.toBeChecked();
+    await mode.click();
+    await expect(mode).toBeChecked();
+    await expect.poll(() => pageCollection.evaluate(() => chrome.storage.local.get('encheres10Min').then((r) => r.encheres10Min))).toBe(true);
+    await mode.click();
+    await expect.poll(() => pageCollection.evaluate(() => chrome.storage.local.get('encheres10Min').then((r) => r.encheres10Min))).toBe(false);
+    await expect(mode).not.toBeChecked();
+  });
+
   test('synchro autonome du suivi : santé visible, interrupteur propre et « Forcer » enregistrés', async ({ pageCollection }) => {
     const t = Date.now();
     await pageCollection.evaluate((maintenant) =>

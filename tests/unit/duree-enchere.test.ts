@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { DUREES_SITE_MINUTES, detailDureeEnchere, dureeEnchereMinutes, estDureeSite, libelleDuree, niveauAffluence, type EvenementVente } from '../../src/lib/affluence'
+import { DUREES_SITE_MINUTES, DUREE_FORCEE_MINUTES, dureeEnchereSelonMode, detailDureeEnchere, dureeEnchereMinutes, estDureeSite, libelleDuree, niveauAffluence, type EvenementVente } from '../../src/lib/affluence'
 import { CONFIG_AFFLUENCE } from '../../src/config/affluence'
 import { ENTREES_ENCHERE } from '../../src/lib/contrat/enchere'
 import { validerOrdre } from '../../src/lib/messages'
@@ -97,5 +97,18 @@ describe('message d’ordre : dureeMinutes', () => {
     expect(validerOrdre(ordre({ dureeMinutes: 180 }))).toMatchObject({ dureeMinutes: 180 })
     expect(validerOrdre(ordre({ dureeMinutes: 90 }))).toBeNull()
     expect(validerOrdre(ordre({ dureeMinutes: '180' }))).toBeNull()
+  })
+})
+
+describe('mode « enchères à 10 min » (Alexis, 2026-12-24)', () => {
+  it('coché : 10 min à toute heure, durée acceptée par le site', () => {
+    for (const h of [0, 4, 11, 17, 23]) expect(dureeEnchereSelonMode(true, new Date(2026, 10, 25, h, 0).getTime(), [])).toBe(10)
+    expect(estDureeSite(DUREE_FORCEE_MINUTES)).toBe(true)
+  })
+  it('décoché : même durée que l’étude d’affluence', () => {
+    for (const h of [0, 4, 11, 17, 23]) {
+      const at = new Date(2026, 10, 25, h, 0).getTime()
+      expect(dureeEnchereSelonMode(false, at, [])).toBe(dureeEnchereMinutes(at, []))
+    }
   })
 })

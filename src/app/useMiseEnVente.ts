@@ -5,6 +5,7 @@ import {
   chargerJournal,
   chargerLancementsVentes,
   chargerRelanceVentes,
+  chargerEncheres10Min,
   chargerStatutRelanceVentes,
   chargerSuiviVentes,
   chargerSuiviVentesActif,
@@ -13,6 +14,7 @@ import {
   ecouterJournal,
   ecouterLancementsVentes,
   ecouterRelanceVentes,
+  ecouterEncheres10Min,
   ecouterStatutRelanceVentes,
   ecouterSuiviVentes,
   ecouterSuiviVentesActif,
@@ -20,6 +22,7 @@ import {
   enregistrerSignalSuiviVentes,
   enregistrerSuiviVentesActif,
   enregistrerRelanceVentes,
+  enregistrerEncheres10Min,
   enregistrerStatutRelanceVentes,
   type EtatSuiviVentes,
   type StatutRelanceVentes,
@@ -38,6 +41,9 @@ export interface EtatMiseEnVente {
   lots: LotJournal[];
   ecartes: Record<string, number>;
   relance: boolean;
+  /** Mode « enchères à 10 min » : toute enchère lancée par l’extension dure 10 min, sans étude d’affluence (Alexis, 2026-12-24). */
+  encheres10Min: boolean;
+  basculerEncheres10Min: (actif: boolean) => void;
   statut: StatutRelanceVentes | null;
   /** Synchro autonome du suivi : interrupteur, état de santé et bouton « Forcer » propres (indépendants de la synchro globale). */
   suiviActif: boolean;
@@ -62,6 +68,7 @@ export function useMiseEnVente(): EtatMiseEnVente {
   const [lots, setLots] = useState<LotJournal[]>([]);
   const [ecartes, setEcartes] = useState<Record<string, number>>({});
   const [relance, setRelance] = useState(false);
+  const [encheres10Min, setEncheres10Min] = useState(false);
   const [statut, setStatut] = useState<StatutRelanceVentes | null>(null);
   const [suiviActif, setSuiviActif] = useState(true);
   const [etatSuivi, setEtatSuivi] = useState<EtatSuiviVentes | null>(null);
@@ -80,13 +87,15 @@ export function useMiseEnVente(): EtatMiseEnVente {
         chargerSuiviVentesActif(),
         chargerEtatSuiviVentes(),
         chargerJournal().catch(() => []),
+        chargerEncheres10Min(),
       ])
-        .then(([s, l, e, r, st, sa, es, j]) => {
+        .then(([s, l, e, r, st, sa, es, j, dix]) => {
           if (!actif) return;
           setSuivi(s);
           setLancements(l);
           setEcartes(e);
           setRelance(r);
+          setEncheres10Min(dix);
           setStatut(st);
           setSuiviActif(sa);
           setEtatSuivi(es);
@@ -102,7 +111,7 @@ export function useMiseEnVente(): EtatMiseEnVente {
         });
     };
     lire();
-    const arrets = [ecouterSuiviVentes(lire), ecouterLancementsVentes(lire), ecouterEcartesVentes(lire), ecouterRelanceVentes(lire), ecouterStatutRelanceVentes(lire), ecouterSuiviVentesActif(lire), ecouterEtatSuiviVentes(lire), ecouterJournal(lire)];
+    const arrets = [ecouterSuiviVentes(lire), ecouterLancementsVentes(lire), ecouterEcartesVentes(lire), ecouterRelanceVentes(lire), ecouterStatutRelanceVentes(lire), ecouterSuiviVentesActif(lire), ecouterEtatSuiviVentes(lire), ecouterJournal(lire), ecouterEncheres10Min(lire)];
     const horloge = setInterval(() => setMaintenant(Date.now()), 1000);
     return () => {
       actif = false;
@@ -127,6 +136,7 @@ export function useMiseEnVente(): EtatMiseEnVente {
     lots,
     ecartes,
     relance,
+    encheres10Min,
     statut,
     suiviActif,
     etatSuivi,
@@ -140,6 +150,11 @@ export function useMiseEnVente(): EtatMiseEnVente {
     forcerSuivi: () => {
       setErreur(null);
       void enregistrerSignalSuiviVentes(Date.now()).catch(echec);
+    },
+    basculerEncheres10Min: (actif) => {
+      setErreur(null);
+      setEncheres10Min(actif);
+      void enregistrerEncheres10Min(actif).catch(echec);
     },
     basculerRelance: (actif) => {
       setErreur(null);

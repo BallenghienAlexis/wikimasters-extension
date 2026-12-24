@@ -245,6 +245,17 @@ describe('AC2 : état v2 publié (SC-004)', () => {
     expect(api.restantes()).toEqual([]);
   });
 
+  it('mode « enchères à 10 min » coché : l’enchère du lot part avec 10 min ; décoché : durée selon l’affluence', async () => {
+    banc.stockage.set('encheres10Min', true);
+    const api = await frais();
+    await api.lancerLot([enchere(1)], 'lot-1');
+    expect(banc.appels.find((a) => a.type === 'enchere')).toMatchObject({ dureeMinutes: 10 });
+    banc.appels.length = 0;
+    banc.stockage.set('encheres10Min', false);
+    await api.lancerLot([enchere(2)], 'lot-2');
+    expect((banc.appels.find((a) => a.type === 'enchere') as { dureeMinutes?: number } | undefined)?.dureeMinutes).not.toBe(10);
+  });
+
   it('SC-004 : les entrées de journal portent rang, total et famille', async () => {
     const api = await frais();
     await api.lancerLot([defausse(1), defausse(2), enchere(3)], 'lot-1');
