@@ -3,7 +3,7 @@ import { trierEtiquettesSite } from '../lib/etiquettesPreexistantes';
 import { CONFIG_PRIX } from '../config/prix';
 import { CAUSE_VERIFICATION_HUMAINE, ID_CARTE_ETIQUETTES } from '../lib/actions';
 import { ajusterLotAuSite, limiterEncheres } from '../lib/lot';
-import { dureeEnchereMinutes } from '../lib/affluence';
+import { dureeEnchereSelonMode } from '../lib/affluence';
 import { typesDisponibles } from '../lib/contrat';
 import type { Action, CauseJournal, EtatExecutionV2, ErreurExecution, FamilleLot, Registre, ResultatAction } from '../lib/actions';
 import type { Collection } from '../lib/collection';
@@ -31,6 +31,7 @@ import {
   chargerRegistre,
   chargerEtiquettesSite,
   chargerEvenementsAffluence,
+  chargerEncheres10Min,
   enregistrerEtiquettesSite,
   enregistrerCollection,
   enregistrerBailSynchro,
@@ -382,7 +383,9 @@ async function alignerSurLesEtiquettesDuSite(actions: readonly Action[]): Promis
  */
 async function avecDureeEnchere(actions: readonly Action[]): Promise<readonly Action[]> {
   if (!actions.some((a) => a.type === 'enchere')) return actions;
-  const duree = dureeEnchereMinutes(Date.now(), await chargerEvenementsAffluence().catch(() => []));
+  // Mode « enchères à 10 min » (Alexis, 2026-12-24) : coché, la durée est forcée à 10 min, sans étude d’affluence.
+  const force10Min = await chargerEncheres10Min().catch(() => false);
+  const duree = dureeEnchereSelonMode(force10Min, Date.now(), await chargerEvenementsAffluence().catch(() => []));
   return actions.map((a) => (a.type === 'enchere' ? { ...a, dureeMinutes: duree } : a));
 }
 

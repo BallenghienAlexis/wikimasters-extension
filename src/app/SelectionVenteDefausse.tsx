@@ -1,9 +1,10 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { detailDureeEnchere, observations, type EvenementVente } from '../lib/affluence';
+import { DUREE_FORCEE_MINUTES, detailDureeEnchere, observations, type EvenementVente } from '../lib/affluence';
 import { normaliser, type Carte } from '../lib/collection';
 import { bilanGardees, groupeDeGarde, LIBELLES_GROUPE_GARDE, noterInstantane, reevaluerEtComparer, type Changements, type GroupeGarde } from '../lib/reevaluationGardees';
 import { conseilLancement, estProposablePourDefausse, type Choix, type ChoixCarte, type Verdict } from '../lib/selectionLot';
 import { NB, CLASSE_BOUTON } from './apercuLot';
+import { chargerEncheres10Min, ecouterEncheres10Min } from '../lib/stockage';
 import SectionRepliable from './SectionRepliable';
 import HeuresFortes from './HeuresFortes';
 
@@ -44,7 +45,22 @@ const SelectionVenteDefausse: React.FC<Props> = ({ cartes, choix, plafond, sansP
   const [affichees, setAffichees] = useState(PAS);
   const [maintenant] = useState(() => Date.now());
   // Calculé une seule fois : même instant et mêmes évènements pour toutes les lignes.
-  const detailConseil = useMemo(() => detailDureeEnchere(maintenant, ventes), [maintenant, ventes]);
+  // Mode « enchères à 10 min » (Alexis, 2026-12-24) : la durée affichée est celle qui sera envoyée.
+  const [force10Min, setForce10Min] = useState(false);
+  useEffect(() => {
+    let actif = true;
+    const lire = (): void => void chargerEncheres10Min().then((v) => actif && setForce10Min(v)).catch(() => undefined);
+    lire();
+    const arreter = ecouterEncheres10Min(lire);
+    return () => {
+      actif = false;
+      arreter();
+    };
+  }, []);
+  const detailConseil = useMemo(() => {
+    const detail = detailDureeEnchere(maintenant, ventes);
+    return force10Min ? { ...detail, minutes: DUREE_FORCEE_MINUTES, bornee: false, empiete: false } : detail;
+  }, [maintenant, ventes, force10Min]);
 
   const proposables = useMemo(() => cartes.filter(estProposablePourDefausse), [cartes]);
   const nbDefausser = useMemo(() => proposables.filter((c) => choix.get(c.id)?.choix === 'defausser').length, [proposables, choix]);
@@ -120,7 +136,7 @@ const SelectionVenteDefausse: React.FC<Props> = ({ cartes, choix, plafond, sansP
                 />
               </label>
             )}
-            {x.choix === 'vendre' && <span className="text-sm text-muted">{conseilLancement(c.valeurMarchande, maintenant, ventes, detailConseil)}</span>}
+            {x.choix === 'vendre' && <span className="text-sm text-muted">{force10Min ? 'mode « Enchères à 10 min » : durée forcée à 10 min, sans attendre l’affluence' : conseilLancement(c.valeurMarchande, maintenant, ventes, detailConseil)}</span>}
           </fieldset>
         ) : (
           <span className="text-sm text-muted">Non proposable</span>

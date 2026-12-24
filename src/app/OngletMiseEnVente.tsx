@@ -85,6 +85,23 @@ const OngletMiseEnVente: React.FC = () => {
         </div>
       </div>
 
+      <div className="rounded-xl border border-muted bg-ink-2 p-3" data-testid="mode-encheres-10-min">
+        <label className="flex min-h-11 items-center gap-3">
+          <input
+            type="checkbox"
+            role="switch"
+            checked={e.encheres10Min}
+            onChange={(ev) => e.basculerEncheres10Min(ev.target.checked)}
+            className="size-5 accent-[var(--color-paper)] focus-visible:shadow-(--halo-focus)"
+          />
+          <span className="font-bold">Enchères à 10 min</span>
+        </label>
+        <p className="mt-1 text-sm text-muted">
+          Coché, chaque mise en vente lancée par l’extension (relance automatique et lots) dure 10{'\u00a0'}min, sans tenir compte des heures fortes ni des creux.
+          Décoché, la durée suit de nouveau l’affluence. Le prix de départ ne change pas. S’applique aux prochaines mises en vente, pas à celles déjà en cours.
+        </p>
+      </div>
+
       <div className="rounded-xl border border-muted bg-ink-2 p-3">
         <label className="flex min-h-11 items-center gap-3">
           <input
@@ -98,7 +115,7 @@ const OngletMiseEnVente: React.FC = () => {
         </label>
         <p className="mt-1 text-sm text-muted">
           Quand une enchère se termine et qu’une place se libère, l’extension met en vente la carte suivante, sans clic « Lancer » : règle de pré-cochage des Lots
-          (favoris, thèmes gardés, amis et cartes « à classer » exclus), les plus chères d’abord, durée selon l’affluence (1 h en heure forte, jusqu’à 12 h la nuit), au plus {max} enchères en même temps. Une enchère non vendue
+          (favoris, thèmes gardés, amis et cartes « à classer » exclus), les plus chères d’abord, durée selon l’affluence (1 h en heure forte, jusqu’à 12 h la nuit ; 10 min si « Enchères à 10 min » est coché), au plus {max} enchères en même temps. Une enchère non vendue
           remet sa carte dans la file. Elle fait partie du suivi : elle ne tourne que si le suivi est activé.
         </p>
         <p className="mt-2 text-sm" aria-live="polite" data-testid="statut-relance">

@@ -1,4 +1,4 @@
-import { allerA, chargerCollectionFictive, ecrireJeuRiche, expect, test } from './extension';
+import { allerA, chargerCollectionFictive, ecrireJeuRiche, expect, fixerHorloge, test } from './extension';
 
 // Épuration (2026-11-16) : les blocs secondaires sont repliés avec un résumé, se déplient au clavier, et leur contenu replié est hors tabulation.
 test('tableau de bord : santé toujours visible avec la pastille et l’âge', async ({ pageCollection: page }) => {
@@ -73,7 +73,9 @@ test('lots : écarts avec le site en carte propre, cadence repliée dans l’ape
   }
 });
 
-test('tableau de bord : santé en quatre lignes Lecture, Étiquettes, Prix, Ignorées', async ({ pageCollection: page }) => {
+test('tableau de bord : santé en quatre lignes Lecture, Étiquettes, Prix, Ignorées', async ({ context, pageCollection: page }) => {
+  // Les ignorées du jeu riche sont datées de MAINTENANT (14/11/2026) : sans horloge figée, elles sont purgées après 30 jours.
+  await fixerHorloge(context);
   await ecrireJeuRiche(page);
   await page.evaluate(() => chrome.storage.local.set({ syncAuto: true }));
   await page.reload();

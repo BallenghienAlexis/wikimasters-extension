@@ -14,7 +14,7 @@ import { CAUSE_CARTE_INDISPONIBLE, CAUSE_VERIFICATION_HUMAINE, CODE_VERIFICATION
 import type { Collection } from '../lib/collection';
 import type { Horloge } from '../lib/file';
 import { CONFIG_PRIX } from '../config/prix';
-import { dureeEnchereMinutes, estHeureForte, routeMarcheValide, type EvenementVente } from '../lib/affluence';
+import { dureeEnchereSelonMode, estHeureForte, routeMarcheValide, type EvenementVente } from '../lib/affluence';
 import { PAUSE_LOTS_MS } from '../lib/reprise';
 import { DUREE_BAIL_MS, PAUSE_APRES_ARRET_MS, etatInitial, type Bail, type EtatOrdonnanceur, type ReponseApi } from '../lib/ordonnanceur';
 import type { AvecVerrouRequete } from '../lib/verrouRequete';
@@ -92,6 +92,8 @@ export interface DependancesSuiviVentes {
   chargerEcartes: () => Promise<Record<string, number>>;
   /** Évènements d’affluence (heures fortes) pour choisir la durée de l’enchère ; absent : créneaux par défaut. */
   chargerEvenementsAffluence?: () => Promise<EvenementVente[]>;
+  /** Mode « enchères à 10 min » (Alexis, 2026-12-24) : vrai, la durée est forcée à 10 min ; absent ou illisible : durée selon l’affluence. */
+  encheres10Min?: () => Promise<boolean>;
   enregistrerEcartes: (e: Record<string, number>) => Promise<void>;
   /** Fin de la pause de l’exécution des lots (401, 429), `null` sans pause : ne concerne que la relance (écriture). */
   pauseLots: () => Promise<number | null>;
@@ -218,8 +220,10 @@ export function creerSuiviVentes(deps: DependancesSuiviVentes): SuiviVentesAuto 
     // Non vendue : prix de départ divisé par deux autant de fois que la carte est restée sans vente (Alexis, 2026-11-17).
     const rarete = collection.cartes.find((c) => c.id === choix.action.idCarte)?.rarete ?? '';
     const nonVentes = nonVentesDe(suivi, cleNonVente(rarete, choix.titre));
-    // Durée selon l’affluence à l’instant de l’envoi (Alexis, 2026-11-24) : 1 h en heure forte, plus longue en zone creuse.
-    const dureeMinutes = dureeEnchereMinutes(maintenant, evenementsAffluence);
+    // Durée selon l’affluence à l’instant de l’envoi (Alexis, 2026-11-24) : 1 h en heure forte, plus longue en zone creuse ;
+    // forcée à 10 min quand le mode « enchères à 10 min » est coché (Alexis, 2026-12-24).
+    const force10Min = (await deps.encheres10Min?.().catch(() => false)) ?? false;
+    const dureeMinutes = dureeEnchereSelonMode(force10Min, maintenant, evenementsAffluence);
     choix.action = { ...choix.action, dureeMinutes };
     // La division est aussi portée par l'ordre (`reductions`) : le prix de base est relu juste avant l'envoi (tendance du marché).
     if (nonVentes > 0) choix.action = { ...choix.action, prix: prixDepartAjuste(choix.action.prix, nonVentes), reductions: nonVentes };

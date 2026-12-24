@@ -65,6 +65,7 @@ const CLE_SUIVI_VENTES = 'suiviVentes';
 const CLE_LANCEMENTS_VENTES = 'lancementsVentes';
 const CLE_RELANCE_VENTES = 'relanceVentes';
 const CLE_STATUT_RELANCE = 'statutRelanceVentes';
+const CLE_ENCHERES_10_MIN = 'encheres10Min';
 const CLE_ECARTES_VENTES = 'ecartesVentes';
 const CLE_SUIVI_ACTIF = 'suiviVentesActif';
 const CLE_ETAT_SUIVI = 'etatSuiviVentes';
@@ -113,6 +114,7 @@ export const CLES_STOCKAGE = {
   lancementsVentes: CLE_LANCEMENTS_VENTES,
   relanceVentes: CLE_RELANCE_VENTES,
   statutRelanceVentes: CLE_STATUT_RELANCE,
+  encheres10Min: CLE_ENCHERES_10_MIN,
   ecartesVentes: CLE_ECARTES_VENTES,
   suiviVentesActif: CLE_SUIVI_ACTIF,
   etatSuiviVentes: CLE_ETAT_SUIVI,
@@ -625,6 +627,22 @@ export async function enregistrerRelanceVentes(actif: boolean): Promise<void> {
 }
 
 export const ecouterRelanceVentes = (rappel: () => void): (() => void) => ecouterCle(CLE_RELANCE_VENTES, rappel);
+
+/**
+ * Mode « enchères à 10 min » (Alexis, 2026-12-24) : coché, toute enchère lancée par l’extension (relance automatique et
+ * lots) dure 10 min, sans tenir compte des heures fortes ni des creux. Désactivé par défaut, seule la valeur `true` l’active.
+ */
+export async function chargerEncheres10Min(): Promise<boolean> {
+  const contenu = await chrome.storage.local.get(CLE_ENCHERES_10_MIN);
+  return contenu[CLE_ENCHERES_10_MIN] === true;
+}
+
+export async function enregistrerEncheres10Min(actif: boolean): Promise<void> {
+  if (typeof actif !== 'boolean') throw new Error('Réglage des enchères à 10 min invalide.');
+  await chrome.storage.local.set({ [CLE_ENCHERES_10_MIN]: actif });
+}
+
+export const ecouterEncheres10Min = (rappel: () => void): (() => void) => ecouterCle(CLE_ENCHERES_10_MIN, rappel);
 
 /** État affiché de la relance automatique et du suivi (libellés fixes, jamais un corps de réponse). */
 export interface StatutRelanceVentes {

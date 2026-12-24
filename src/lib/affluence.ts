@@ -397,6 +397,13 @@ export function detailDureeEnchere(at: number, evenements: readonly EvenementVen
 export const dureeEnchereMinutes = (at: number, evenements: readonly EvenementVente[], config: ConfigAffluence = CONFIG_AFFLUENCE): number =>
   detailDureeEnchere(at, evenements, config).minutes
 
+/** Durée imposée par le mode « enchères à 10 min » (Alexis, 2026-12-24) : la plus courte durée du site. */
+export const DUREE_FORCEE_MINUTES = 10
+
+/** Durée d’une enchère lancée à cet instant : 10 min si le mode « enchères à 10 min » est coché, sinon selon l’affluence. */
+export const dureeEnchereSelonMode = (force10Min: boolean, at: number, evenements: readonly EvenementVente[], config: ConfigAffluence = CONFIG_AFFLUENCE): number =>
+  force10Min ? DUREE_FORCEE_MINUTES : dureeEnchereMinutes(at, evenements, config)
+
 /** « 1 h », « 3 h » ou « 30 min ». */
 export const libelleDuree = (minutes: number): string => (minutes % 60 === 0 ? `${minutes / 60}\u00a0h` : `${minutes}\u00a0min`);
 
