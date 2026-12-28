@@ -311,6 +311,39 @@ describe('relance explicite du joueur', () => {
     expect(b.evenements.map((e) => e.titre)).toContain('Synchronisation automatique : relance demandée');
   });
 
+  it('« Lire les prix non relevés » reçu pendant une synchro est rejoué à sa fin en mode prix, et partage la limite d’une par minute (2026-12-28)', async () => {
+    const b = banc({});
+    const site = siteFictif(2);
+    let libere: () => void = () => undefined;
+    const porte = new Promise<void>((r) => {
+      libere = r;
+    });
+    let premiere = true;
+    b.deps.transport = async (c) => {
+      b.chemins.push(c);
+      if (premiere) {
+        premiere = false;
+        await porte;
+      }
+      return site(c);
+    };
+    let commune: number | null = null;
+    b.deps.derniereRelance = { lire: async () => commune, ecrire: async (t) => { commune = t; } };
+    const synchro = creerSynchroAuto(b.deps);
+    const enCours = synchro.declencher();
+    await new Promise((r) => setTimeout(r, 0));
+    expect(await synchro.relancerPrixNonReleves()).toBeNull();
+    libere();
+    await enCours;
+    await new Promise((r) => setTimeout(r, 50));
+    expect(b.evenements.map((e) => e.titre)).toContain('Synchronisation automatique : lecture des prix non relevés demandée');
+    // Moins d'une minute après : ni l'un ni l'autre bouton ne relance.
+    const avant = b.chemins.length;
+    expect(await synchro.relancer()).toBeNull();
+    expect(await synchro.relancerPrixNonReleves()).toBeNull();
+    expect(b.chemins.length).toBe(avant);
+  });
+
   it('option désactivée : aucune requête, même relancée', async () => {
     const b = banc({ actif: false });
     expect(await creerSynchroAuto(b.deps).relancer()).toBeNull();
