@@ -52,6 +52,48 @@ export function idsSansPrixConfirme(
     .map((c) => c.id)
 }
 
+/** Pourquoi des cartes sans valeur connue restent gardées alors qu’aucune autre règle ne les garde (Alexis, 2026-12-27). */
+export interface CausesSansValeur {
+  /** Cartes gardées seulement parce que leur valeur est inconnue (verdict `valeur-inconnue`). */
+  total: number
+  /** Absence de vente prouvée, mais relevé de plus de 7 jours : trop ancien pour défausser, relu à sa péremption. */
+  preuveAncienne: number
+  /** Aucune vente sur 4 semaines, mais d’anciennes ventes au-dessus du plafond de défausse : gardées. */
+  anciennesVentes: number
+  /** Relevé sans preuve d’absence de vente (404, carte passée, preuve perdue en venant d’un autre PC) : relu à sa péremption. */
+  sansPreuve: number
+  /** Jamais relevées : la prochaine synchro les relève en premier. */
+  jamaisRelevees: number
+}
+
+/**
+ * Compte, par cause, les cartes gardées seulement faute de valeur connue. Les cartes gardées par une autre règle (favori, thème gardé,
+ * ami, « à classer », non reliée) ne sont pas comptées : un prix relevé ne changerait rien pour elles. Logique pure, aucune requête.
+ */
+export function causesSansValeur(
+  cartes: readonly Carte[],
+  prix: Readonly<Record<string, { valeur: number | null; releveLe: number; sansVente?: boolean; ancienMax?: number }>>,
+  preferences: Preferences,
+  sansPrix: ReadonlySet<string>,
+  maintenant: number,
+  fraicheurMs: number,
+): CausesSansValeur {
+  const causes: CausesSansValeur = { total: 0, preuveAncienne: 0, anciennesVentes: 0, sansPreuve: 0, jamaisRelevees: 0 }
+  const plafond = plafondDefausse(preferences)
+  for (const c of cartes) {
+    // Conditions peu coûteuses d’abord : le verdict lit les thèmes de la carte.
+    if (c.valeurMarchande !== null || sansPrix.has(c.id) || !estProposablePourDefausse(c)) continue
+    if (verdictCarte(c, preferences, sansPrix).code !== 'valeur-inconnue') continue
+    causes.total++
+    const r = prix[c.id]
+    if (r === undefined) causes.jamaisRelevees++
+    else if (r.sansVente === true && r.valeur === null && r.ancienMax !== undefined && r.ancienMax > plafond) causes.anciennesVentes++
+    else if (r.sansVente === true && r.valeur === null && maintenant - r.releveLe > fraicheurMs) causes.preuveAncienne++
+    else causes.sansPreuve++
+  }
+  return causes
+}
+
 /** Fraîcheur du relevé « aucun prix » pour proposer une défausse : une semaine (la défausse est définitive). */
 export const FRAICHEUR_SANS_PRIX_MS = 7 * 86_400_000
 /** Cartes sans prix que la pré-coche défausserait (hors règles de garde). Plus de plafond de nombre (Alexis, 2026-11-24). */
