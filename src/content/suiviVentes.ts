@@ -298,6 +298,17 @@ export function creerSuiviVentes(deps: DependancesSuiviVentes): SuiviVentesAuto 
       await ecrireEtat(courant, { etat: 'pause', message: resultat.codeHttp === 401 ? 'Session du site expirée (401) : pause de 30 min' : 'Le site demande de ralentir (429) : pause de 30 min', jusqua: deps.horloge.now() + PAUSE_ECRITURE_MS });
       return { etat: 'stop' };
     }
+    /** Refus du site propre à une carte (403, 404, 409 de conflit) : une autre carte tout de suite, sauf à partir de 3 refus de suite. */
+    const refusDeSuite = async (message: string): Promise<ResultatRelance> => {
+      refusSuite += 1;
+      if (refusSuite < 3) {
+        await statut({ etat: 'attente', message: `${message}, une autre est essayée`, jusqua: null, carte: null });
+        return { etat: 'ecartee' };
+      }
+      const attenteRefus = attenteApresEchec(refusSuite - 2);
+      await pause(attenteRefus, `${message} ; ${refusSuite} refus de suite par le site : nouvel essai dans ${Math.round(attenteRefus / 1000)} s`, refusSuite - 2 >= SEUIL_AVERTISSEMENT_ECRITURE ? { titre: choix.titre, idExemplaire: choix.action.idExemplaire, essais: refusSuite } : null);
+      return { etat: 'stop' };
+    };
     const mettreDeCote = async (ms: number): Promise<void> => {
       await deps.enregistrerEcartes(purgerEcartes({ ...ecartes, [choix.action.idExemplaire]: deps.horloge.now() + ms }, deps.horloge.now())).catch(() => undefined);
     };
@@ -311,8 +322,9 @@ export function creerSuiviVentes(deps: DependancesSuiviVentes): SuiviVentesAuto 
       if (limiteSurExemplaire === choix.action.idExemplaire) {
         limiteSurExemplaire = null;
         await mettreDeCote(ECART_CONFLIT_MS);
-        await statut({ etat: 'attente', message: `Le site refuse encore ${choix.titre} (limite d’enchères) alors qu’une place est libre : carte mise de côté 30 min, une autre est essayée`, jusqua: null, carte: null });
-        return { etat: 'ecartee' };
+        // Toujours un essai par minute : la carte suivante attend la fin de la pause (une vraie limite sous-comptée ne double pas les envois).
+        await pause(DELAI_APRES_409_MS, `Le site refuse encore ${choix.titre} (limite d’enchères) alors qu’une place est libre : carte mise de côté 30 min, une autre sera essayée dans une minute`, null);
+        return { etat: 'stop' };
       }
       limiteSurExemplaire = choix.action.idExemplaire;
       // Le site peut compter un instant une enchère qui vient de finir : un essai par minute, la lecture suivante recompte les places.
@@ -320,25 +332,18 @@ export function creerSuiviVentes(deps: DependancesSuiviVentes): SuiviVentesAuto 
       return { etat: 'stop' };
     }
     if (resultat.codeHttp === 409 && cause !== CAUSE_CARTE_INDISPONIBLE) {
-      // Conflit propre à cette carte : mise de côté 30 min, la place va tout de suite à une autre carte (aucune attente globale).
+      // Conflit propre à cette carte : mise de côté 30 min, la place va tout de suite à une autre carte. Comme les refus 403/404, il
+      // compte dans les refus de suite : dès le 3e, attente progressive (jamais de rafale d’enchères refusées).
       await mettreDeCote(ECART_CONFLIT_MS);
       const extrait = messageSite(diagnostic);
-      await statut({ etat: 'attente', message: `Mise en vente de ${choix.titre} refusée par le site (409${extrait ? ` : ${extrait}` : ''}) : carte mise de côté 30 min, une autre est essayée`, jusqua: null, carte: null });
-      return { etat: 'ecartee' };
+      return refusDeSuite(`Mise en vente de ${choix.titre} refusée par le site (409${extrait ? ` : ${extrait}` : ''}) : carte mise de côté 30 min`);
     }
     // Exemplaire vendu, défaussé ou introuvable : la carte est écartée un jour et la relance passe à la suivante ; à partir
     // de 3 refus de suite (le site peut s’en servir comme avertissement), attente progressive comme pour toute erreur.
     // Un 409 qui n'est pas la limite d'enchères (exemplaire déjà en vente ou plus possédé, par exemple depuis un autre PC) se traite de même.
     if (cause !== CAUSE_VERIFICATION_HUMAINE && (resultat.codeHttp === 403 || resultat.codeHttp === 404 || (resultat.codeHttp === 409 && cause === CAUSE_CARTE_INDISPONIBLE))) {
-      await deps.enregistrerEcartes(purgerEcartes({ ...ecartes, [choix.action.idExemplaire]: deps.horloge.now() + ECART_REFUS_MS }, deps.horloge.now())).catch(() => undefined);
-      refusSuite += 1;
-      if (refusSuite < 3) {
-        await statut({ etat: 'attente', message: `Carte refusée par le site : ${choix.titre} est écartée un jour`, jusqua: null, carte: null });
-        return { etat: 'ecartee' };
-      }
-      const attenteRefus = attenteApresEchec(refusSuite - 2);
-      await pause(attenteRefus, `${refusSuite} refus de suite par le site : nouvel essai dans ${Math.round(attenteRefus / 1000)} s`, refusSuite - 2 >= SEUIL_AVERTISSEMENT_ECRITURE ? { titre: choix.titre, idExemplaire: choix.action.idExemplaire, essais: refusSuite } : null);
-      return { etat: 'stop' };
+      await mettreDeCote(ECART_REFUS_MS);
+      return refusDeSuite(`Carte refusée par le site : ${choix.titre} est écartée un jour`);
     }
     // Toute autre erreur (anti-bot compris, jamais contourné) : attente progressive de 5 s, +5 s à chaque échec de suite de la
     // même carte, sans plafond ni arrêt automatique ; à partir de 5 échecs, avertissement avec choix pour le joueur.
@@ -391,19 +396,23 @@ export function creerSuiviVentes(deps: DependancesSuiviVentes): SuiviVentesAuto 
     let essais = 0;
     // Une carte mise de côté (refus, conflit, prix introuvable) laisse la place libre : une autre carte est essayée tout de suite,
     // dans la limite de MAX_ESSAIS_PAR_PASSE envois par passage (le verrou de requête garde 0,2 s plus gigue entre deux).
+    // Seuls les essais qui ont choisi une carte (envoi ou relecture du prix) comptent ; « rien » et « bloque » n’envoient rien.
     const essayer = async (prefere: string | undefined, issue: LancementVente['issue']): Promise<ResultatRelance> => {
-      essais += 1;
-      return relancerUne(suivi, prefere, issue);
+      const r = await relancerUne(suivi, prefere, issue);
+      if (r.etat !== 'rien' && r.etat !== 'bloque') essais += 1;
+      return r;
+    };
+    // Passage terminé sur une carte écartée (essais épuisés, bail perdu) : la place libre est retentée 10 s plus tard.
+    const finSurEcartee = (): ResultatRelance => {
+      if (reessaiLe === null) reessaiLe = deps.horloge.now() + DELAI_REESSAI_PLACE_MS;
+      return { etat: 'stop' };
     };
     const autreCarte = async (issue: LancementVente['issue'], r0: ResultatRelance): Promise<ResultatRelance> => {
       let r = r0;
-      while ((r.etat === 'rien' || r.etat === 'ecartee') && essais < MAX_ESSAIS_PAR_PASSE && (await bailToujoursNotre())) {
-        const precedent = r.etat;
-        r = await essayer(undefined, issue);
-        // « rien » après une carte écartée : plus aucune carte éligible, inutile d’insister.
-        if (precedent === 'rien' && r.etat === 'rien') break;
-      }
-      return r.etat === 'ecartee' ? { etat: 'stop' } : r;
+      // Préférée non éligible (« rien ») ou écartée : une autre carte ; « rien » ensuite = plus aucune carte éligible.
+      if (r.etat === 'rien' && (await bailToujoursNotre())) r = await essayer(undefined, issue);
+      while (r.etat === 'ecartee' && essais < MAX_ESSAIS_PAR_PASSE && (await bailToujoursNotre())) r = await essayer(undefined, issue);
+      return r.etat === 'ecartee' ? finSurEcartee() : r;
     };
     for (const fin of fins) {
       if (lancees >= MAX_PAR_PASSE || essais >= MAX_ESSAIS_PAR_PASSE || !(await bailToujoursNotre())) break;
@@ -423,14 +432,15 @@ export function creerSuiviVentes(deps: DependancesSuiviVentes): SuiviVentesAuto 
       }
     }
     // Places encore libres sans fin à traiter (relance qu’on vient d’activer, place libérée à la main) : comme avant, par la règle.
+    let dernier: ResultatRelance['etat'] | null = null;
     while (!arret && lancees < MAX_PAR_PASSE && essais < MAX_ESSAIS_PAR_PASSE && (await bailToujoursNotre())) {
       const r = await essayer(undefined, undefined);
+      dernier = r.etat;
       if (r.etat === 'ecartee') continue;
       if (r.etat !== 'lancee') break;
       poser(r.active);
     }
-    // Essais épuisés avec une place encore libre : nouvel essai bientôt, sans attendre l’échéance de lecture de 5 min.
-    if (essais >= MAX_ESSAIS_PAR_PASSE && reessaiLe === null) reessaiLe = deps.horloge.now() + DELAI_REESSAI_PLACE_MS;
+    if (dernier === 'ecartee') finSurEcartee();
     return lancees > 0;
   }
 

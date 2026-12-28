@@ -161,20 +161,22 @@ describe('cycle de suivi des mises en vente', () => {
     expect(m.etat.statut?.etat).not.toBe('pause')
     expect(m.etat.lancements.map((l) => l.resultat)).toEqual(['echec', 'reussie'])
   })
-  it('relance : « limite » deux fois de suite sur la même carte alors qu’une place est libre : carte mise de côté, une autre essayée', async () => {
+  it('relance : « limite » deux fois de suite sur la même carte alors qu’une place est libre : carte mise de côté, une autre essayée la minute suivante', async () => {
     const autre: Carte = { ...carte, id: 'd', titre: 'Chat chartreux', description: 'race de chat', idsSite: ['ex-d'], valeurMarchande: 120 }
     const limite = (): ResultatAction => ({ classe: 'echec', codeHttp: 409, cause: 'limite d’enchères atteinte' })
-    const m = monde({ reponses: [ok([]), ok([])], relance: true, cartes: [carte, autre], resultats: [limite, limite] })
-    const d1 = await m.suivi.cycle()
-    expect(m.etat.ordres).toHaveLength(1)
-    expect(m.etat.statut?.etat).toBe('pause')
-    m.avancer(d1)
-    await m.suivi.cycle()
+    const m = monde({ reponses: [ok([]), ok([]), ok([])], relance: true, cartes: [carte, autre], resultats: [limite, limite] })
+    const delais: number[] = []
+    for (let i = 0; i < 3; i += 1) {
+      delais.push(await m.suivi.cycle())
+      expect(m.etat.ordres).toHaveLength(i + 1) // jamais plus d’un envoi par minute
+      m.avancer(delais.at(-1)!)
+    }
+    expect(delais.slice(0, 2)).toEqual([60_000, 60_000])
     const ids = m.etat.ordres.map((o) => (o.type === 'enchere' ? o.idExemplaire : ''))
-    expect(ids).toHaveLength(3)
     expect(ids[1]).toBe(ids[0])
     expect(ids[2]).not.toBe(ids[0])
     expect(m.etat.ecartes[ids[0]!]).toBeGreaterThan(m.maintenant())
+    expect(m.etat.lancements.at(-1)?.resultat).toBe('reussie')
   })
   it('relance : prix du marché introuvable : la carte est écartée et une autre part dans le même passage', async () => {
     const autre: Carte = { ...carte, id: 'd', titre: 'Chat chartreux', description: 'race de chat', idsSite: ['ex-d'], valeurMarchande: 120 }
@@ -184,13 +186,29 @@ describe('cycle de suivi des mises en vente', () => {
     expect(m.etat.lancements.map((l) => l.resultat)).toEqual(['echec', 'reussie'])
     expect(m.etat.lancements[0]!.titre).not.toBe(m.etat.lancements[1]!.titre)
   })
-  it('relance : cartes toutes refusées : 12 essais au plus par passage, puis nouvel essai 10 s plus tard', async () => {
+  it('relance : prix introuvable pour toutes les cartes : 12 essais au plus par passage, puis nouvel essai 10 s plus tard', async () => {
     const cartes: Carte[] = Array.from({ length: 20 }, (_, i) => ({ ...carte, id: `k${i}`, titre: `Berger ${i}`, idsSite: [`ex-k${i}`], valeurMarchande: 100 + i }))
-    const conflit = (): ResultatAction => ({ classe: 'echec', codeHttp: 409, cause: 'conflit signalé par le site' })
-    const m = monde({ reponses: [ok([])], relance: true, cartes, resultats: Array.from({ length: 30 }, () => conflit) })
+    const passee = (): ResultatAction => ({ classe: 'passee', codeHttp: 404, cause: 'prix du marché introuvable' })
+    const m = monde({ reponses: [ok([])], relance: true, cartes, resultats: Array.from({ length: 30 }, () => passee) })
     const delai = await m.suivi.cycle()
     expect(m.etat.ordres).toHaveLength(12)
     expect(delai).toBe(10_000)
+  })
+  it('relance : 409 non reconnus en série : 3 envois, puis attente progressive (jamais de rafale)', async () => {
+    const cartes: Carte[] = Array.from({ length: 30 }, (_, i) => ({ ...carte, id: `k${i}`, titre: `Berger ${i}`, idsSite: [`ex-k${i}`], valeurMarchande: 100 + i }))
+    const conflit = (): ResultatAction => ({ classe: 'echec', codeHttp: 409, cause: 'conflit signalé par le site' })
+    const m = monde({ reponses: [], relance: true, cartes, resultats: Array.from({ length: 40 }, () => conflit) })
+    const delais: number[] = []
+    const envois: number[] = []
+    for (let i = 0; i < 4; i += 1) {
+      delais.push(await m.suivi.cycle())
+      envois.push(m.etat.ordres.length)
+      m.avancer(delais.at(-1)!)
+    }
+    expect(envois).toEqual([3, 4, 5, 6])
+    // La place libre n'est jamais retentée avant 10 s (règle du 2026-11-21), puis l'attente s'allonge de 5 s par refus.
+    expect(delais).toEqual([10_000, 10_000, 15_000, 20_000])
+    expect(m.etat.statut?.etat).toBe('pause')
   })
   it('relance : synchro entre PC périmée, aucune mise en vente ; dépendance qui échoue vaut périmée ; absente, comportement inchangé', async () => {
     const m1 = monde({ reponses: [ok([])], relance: true, synchroPcAJour: async () => false })
