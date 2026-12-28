@@ -19,6 +19,7 @@ import {
   ecouterArretSynchro,
   ecouterPasserCarteSynchro,
   ecouterRelanceSynchro,
+  ecouterRelancePrixNonReleves,
   enregistrerBailSynchro,
   enregistrerCollection,
   enregistrerDerniereSynchro,
@@ -105,6 +106,11 @@ export interface SynchroAuto {
    * désactivée restent en vigueur. Sans effet si une synchro tourne déjà dans cette page.
    */
   relancer: () => Promise<ResultatSynchro | null>;
+  /**
+   * « Lire les prix non relevés » (Alexis, 2026-12-28) : un forçage dont l'étape Prix ne lit que les cartes sans valeur connue ni
+   * absence de vente confirmée depuis moins de 7 jours (`prixNonReleve`). Même limite d'une demande par minute que `relancer`.
+   */
+  relancerPrixNonReleves: () => Promise<ResultatSynchro | null>;
   /** Arrêt immédiat : plus aucune requête n'est émise après celle en vol. */
   arreter: () => void;
   /** Le joueur demande de passer la carte dont le prix est en attente (avertissement de l’étape Prix). */
@@ -264,7 +270,7 @@ export function creerSynchroAuto(deps: DependancesSynchroAuto): SynchroAuto {
     }
   }
 
-  async function declencher(forcer = false): Promise<ResultatSynchro | null> {
+  async function declencher(forcer = false, prixNonReleves = false): Promise<ResultatSynchro | null> {
     if (enCours) return null;
     enCours = true;
     arretDemande = false;
@@ -342,7 +348,10 @@ export function creerSynchroAuto(deps: DependancesSynchroAuto): SynchroAuto {
       const transport = async (chemin: string): Promise<ReponseApi> => {
         if (!demarree) {
           demarree = true;
-          await journaliser({ titre: forcer ? 'Synchronisation automatique : relance demandée' : 'Synchronisation automatique : début', parametre: null, resultat: 'reussie', codeHttp: null });
+          const titre = prixNonReleves
+            ? 'Synchronisation automatique : lecture des prix non relevés demandée'
+            : forcer ? 'Synchronisation automatique : relance demandée' : 'Synchronisation automatique : début';
+          await journaliser({ titre, parametre: null, resultat: 'reussie', codeHttp: null });
         }
         const page = /[?&]page=(\d+)/.exec(chemin);
         if (chemin.startsWith('/api/my-collection/stats')) etape = 'stats';
@@ -383,6 +392,7 @@ export function creerSynchroAuto(deps: DependancesSynchroAuto): SynchroAuto {
           return d;
         },
         forcer,
+        ...(prixNonReleves ? { prixNonReleves: true } : {}),
         annoncerPrix: (n) => {
           prixPrevus = n;
         },
@@ -419,18 +429,20 @@ export function creerSynchroAuto(deps: DependancesSynchroAuto): SynchroAuto {
     } finally {
       enCours = false;
       await collecteur.vider();
-      if (relanceEnAttente) {
-        relanceEnAttente = false;
-        void relancer().catch(() => undefined);
+      if (relanceEnAttente !== null) {
+        const mode = relanceEnAttente;
+        relanceEnAttente = null;
+        void relancer(mode === 'prix').catch(() => undefined);
       }
     }
   }
 
   /** Une demande de forçage reçue pendant une synchro (2026-11-26) : rejouée à la fin de celle-ci au lieu d'être perdue. */
-  let relanceEnAttente = false;
-  async function relancer(): Promise<ResultatSynchro | null> {
+  let relanceEnAttente: 'synchro' | 'prix' | null = null;
+  async function relancer(prixNonReleves = false): Promise<ResultatSynchro | null> {
     if (enCours) {
-      relanceEnAttente = true;
+      // Une demande « prix non relevés » reçue pendant une synchro garde son mode ; un forçage complet l'emporte.
+      relanceEnAttente = relanceEnAttente === 'synchro' || !prixNonReleves ? 'synchro' : 'prix';
       return null;
     }
     try {
@@ -445,12 +457,13 @@ export function creerSynchroAuto(deps: DependancesSynchroAuto): SynchroAuto {
     } catch {
       return null;
     }
-    return declencher(true);
+    return declencher(true, prixNonReleves);
   }
 
   return {
     declencher: () => declencher(),
-    relancer,
+    relancer: () => relancer(),
+    relancerPrixNonReleves: () => relancer(true),
     arreter: () => {
       arretDemande = true;
     },
@@ -477,6 +490,8 @@ export interface OptionsDemarrage {
   ecouterArret: (rappel: () => void) => () => void;
   /** Demande de relance venue de l'interface. */
   ecouterRelance: (rappel: () => void) => () => void;
+  /** Demande « Lire les prix non relevés » venue de l'interface. */
+  ecouterRelancePrix: (rappel: () => void) => () => void;
   /** Demande de passer la carte de prix en attente, venue de l’interface. */
   ecouterPasserCarte: (rappel: () => void) => () => void;
 }
@@ -580,6 +595,7 @@ export function demarrerSynchroAuto(options: Partial<OptionsDemarrage> = {}): ()
   const visibilite = options.visibilite ?? visibiliteDuNavigateur();
   const ecouterArret = options.ecouterArret ?? ecouterArretSynchro;
   const ecouterRelance = options.ecouterRelance ?? ecouterRelanceSynchro;
+  const ecouterRelancePrix = options.ecouterRelancePrix ?? ecouterRelancePrixNonReleves;
   const ecouterPasser = options.ecouterPasserCarte ?? ecouterPasserCarteSynchro;
 
   const lancer = (): void => void synchro.declencher().catch(() => undefined);
@@ -602,6 +618,7 @@ export function demarrerSynchroAuto(options: Partial<OptionsDemarrage> = {}): ()
   });
   const retirerArret = ecouterArret(() => synchro.arreter());
   const retirerRelance = ecouterRelance(() => void synchro.relancer().catch(() => undefined));
+  const retirerRelancePrix = ecouterRelancePrix(() => void synchro.relancerPrixNonReleves().catch(() => undefined));
   const retirerPasser = ecouterPasser(() => synchro.passerCarte());
 
   armer();
@@ -612,6 +629,7 @@ export function demarrerSynchroAuto(options: Partial<OptionsDemarrage> = {}): ()
     retirerVisibilite();
     retirerArret();
     retirerRelance();
+    retirerRelancePrix();
     retirerPasser();
   };
 }

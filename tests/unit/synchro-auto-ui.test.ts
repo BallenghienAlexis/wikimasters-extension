@@ -4,7 +4,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import type { EcartCarte } from '../../src/lib/ecarts';
 import type { StatutSynchro } from '../../src/lib/stockage';
-import { VueSynchroAuto, relancePossible, texteDerniereSynchro, texteEtatSynchro, texteRelance } from '../../src/app/SynchroAuto';
+import { VueSynchroAuto, relancePossible, texteDerniereSynchro, texteEtatSynchro, texteRelance, texteRelancePrix } from '../../src/app/SynchroAuto';
 
 // Données fictives uniquement. Espace insécable avant « : » et autour de « h » (typographie française).
 const NB = ' ';
@@ -222,5 +222,21 @@ describe('bouton « Forcer la synchro »', () => {
     expect(texte).toContain('429');
     expect(texteRelance(null)).not.toContain('Dernier refus');
     expect(rendre({ actif: true, statut: arret({ raison: 'code-http', codeHttp: 403 }) })).toContain('refuser de nouveau');
+  });
+});
+
+describe('« Lire les prix non relevés » (2026-12-28)', () => {
+  it('affiche le bouton avec le décompte quand une relance est possible', () => {
+    const html = rendre({ actif: true, onRelancerPrix: () => undefined, prixNonReleves: 788 });
+    expect(html).toContain('Lire les prix non relevés (788)');
+    expect(html).toContain('788 cartes');
+  });
+
+  it('masque le bouton sans gestionnaire', () => {
+    expect(rendre()).not.toContain('Lire les prix non relevés');
+  });
+
+  it('explique qu’aucune carte n’attend quand le décompte est nul', () => {
+    expect(texteRelancePrix(0)).toContain('aucune carte pour l’instant');
   });
 });

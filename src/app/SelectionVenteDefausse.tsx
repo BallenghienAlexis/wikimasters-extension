@@ -192,7 +192,7 @@ const SelectionVenteDefausse: React.FC<Props> = ({ cartes, choix, plafond, sansP
       )}
       {nbSansValeur > 0 && (
         <p className="mt-2 text-sm" data-testid="avertissement-sans-valeur">
-          {nbSansValeur} carte(s) sans valeur connue ne peuvent pas être défaussées : le site n’a pas encore confirmé qu’aucun prix n’existe. Lancez « Forcer la synchro » (onglet Synchro) pour relever les prix : celles sans vente récente seront ensuite proposées en défausse si aucune règle ne les garde.
+          {nbSansValeur} carte(s) sans valeur connue ne peuvent pas être défaussées : le site n’a pas encore confirmé qu’aucun prix n’existe. Lancez « Lire les prix non relevés » (onglet Synchro) pour relever leurs prix : celles sans vente récente seront ensuite proposées en défausse si aucune règle ne les garde.
         </p>
       )}
       <div className="mt-3 flex flex-wrap gap-2" role="group" aria-label="Vue des cartes">

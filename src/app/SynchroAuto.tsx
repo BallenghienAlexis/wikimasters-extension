@@ -4,14 +4,17 @@ import { calculerEcarts, type EcartCarte } from '../lib/ecarts';
 import {
   chargerBailSynchro,
   chargerDerniereSynchro,
+  chargerEtatSynchro,
   chargerStatutSynchro,
   chargerSyncAuto,
   ecouterSynchroAuto,
   enregistrerArretSynchro,
+  enregistrerRelancePrixNonReleves,
   enregistrerRelanceSynchro,
   enregistrerSyncAuto,
   type StatutSynchro,
 } from '../lib/stockage';
+import { compterPrixNonReleves, type EtatOrdonnanceur } from '../lib/ordonnanceur';
 import type { CacheWikipedia } from '../lib/wikipedia';
 import type { Preferences } from '../lib/tri';
 import SectionRepliable from './SectionRepliable';
@@ -95,6 +98,12 @@ export function texteRelance(statut: StatutSynchro | null): string {
   return base;
 }
 
+/** Explication du bouton « Lire les prix non relevés » (Alexis, 2026-12-28). */
+export function texteRelancePrix(nombre: number | null): string {
+  const cartes = nombre === null ? 'les cartes' : nombre === 0 ? 'aucune carte pour l’instant' : accorder(nombre, 'carte', 'cartes');
+  return `Relit la collection puis le prix du marché des seules cartes sans valeur connue dont le site n’a pas confirmé l’absence de vente depuis moins de 7${NB}jours (${cartes}), sans le plafond de 100 prix par passage : une carte confirmée sans vente devient défaussable. Même rythme que la synchro (environ 1,5 à 2${NB}s par prix), arrêt possible à tout moment.`;
+}
+
 export interface VueSynchroAutoProps {
   actif: boolean;
   statut: StatutSynchro | null;
@@ -105,12 +114,16 @@ export interface VueSynchroAutoProps {
   onBascule: (actif: boolean) => void;
   onArreter: () => void;
   onRelancer: () => void;
+  /** « Lire les prix non relevés » : forçage limité aux prix non relevés. Absent : bouton masqué. */
+  onRelancerPrix?: () => void;
+  /** Nombre de cartes possédées dont le prix n'est pas relevé, ou `null` si inconnu. */
+  prixNonReleves?: number | null;
   /** Message d’échec d’écriture ou de lecture, affiché tel quel. */
   erreur?: string | null;
 }
 
 /** Vue sans accès au stockage : les noms d’étiquettes du site sont toujours rendus comme du texte. */
-export const VueSynchroAuto: React.FC<VueSynchroAutoProps> = ({ actif, statut, bail, derniere, maintenant, ecarts, onBascule, onArreter, onRelancer, erreur = null }) => {
+export const VueSynchroAuto: React.FC<VueSynchroAutoProps> = ({ actif, statut, bail, derniere, maintenant, ecarts, onBascule, onArreter, onRelancer, onRelancerPrix, prixNonReleves = null, erreur = null }) => {
   const [limite, setLimite] = useState(PAS_ECARTS);
   const entree: EntreeEtat = { actif, statut, bail, maintenant };
   const enCours = synchroEnCours(entree);
@@ -164,12 +177,20 @@ export const VueSynchroAuto: React.FC<VueSynchroAutoProps> = ({ actif, statut, b
             Forcer la synchro
           </button>
         )}
+        {relancePossible(entree) && onRelancerPrix !== undefined && (
+          <button type="button" className={CLASSE_BOUTON} onClick={onRelancerPrix} aria-describedby="texte-relance-prix" data-testid="relancer-prix">
+            Lire les prix non relevés{prixNonReleves !== null ? ` (${prixNonReleves})` : ''}
+          </button>
+        )}
       </div>
 
       <p id="etat-synchro-auto" className="mt-3 font-medium" data-testid="etat-synchro-auto">
         {texteEtatSynchro(entree)}
       </p>
       {relancePossible(entree) && <p className="mt-1 text-sm text-muted">{texteRelance(statut)}</p>}
+      {relancePossible(entree) && onRelancerPrix !== undefined && (
+        <p id="texte-relance-prix" className="mt-1 text-sm text-muted">{texteRelancePrix(prixNonReleves)}</p>
+      )}
       {enCours && (
         <p aria-hidden="true" className="mt-1 text-muted motion-safe:animate-pulse">
           …
@@ -245,6 +266,7 @@ const SynchroAuto: React.FC<Props> = ({ collection, preferences, cacheWiki }) =>
   const [derniere, setDerniere] = useState<number | null>(null);
   const [maintenant, setMaintenant] = useState(() => Date.now());
   const [erreur, setErreur] = useState<string | null>(null);
+  const [etatSynchro, setEtatSynchro] = useState<EtatOrdonnanceur | null>(null);
 
   const relire = useCallback(async (): Promise<void> => {
     try {
@@ -254,6 +276,8 @@ const SynchroAuto: React.FC<Props> = ({ collection, preferences, cacheWiki }) =>
       setBail(b);
       setDerniere(d);
       setMaintenant(Date.now());
+      // L'état (relevés de prix) ne sert qu'au décompte du bouton : une lecture impossible le laisse inconnu.
+      setEtatSynchro(await chargerEtatSynchro().catch(() => null));
     } catch {
       setErreur('Lecture de l’état de la synchronisation impossible.');
     }
@@ -292,6 +316,15 @@ const SynchroAuto: React.FC<Props> = ({ collection, preferences, cacheWiki }) =>
     enregistrerRelanceSynchro(Date.now()).catch(() => setErreur('La demande de relance n’a pas pu être enregistrée.'));
   };
 
+  const relancerPrix = (): void => {
+    setErreur(null);
+    enregistrerRelancePrixNonReleves(Date.now()).catch(() => setErreur('La demande de lecture des prix n’a pas pu être enregistrée.'));
+  };
+  const prixNonReleves = useMemo(
+    () => (etatSynchro === null ? null : compterPrixNonReleves(collection.cartes, etatSynchro, maintenant)),
+    [collection.cartes, etatSynchro, maintenant],
+  );
+
   return (
     <VueSynchroAuto
       actif={actif}
@@ -303,6 +336,8 @@ const SynchroAuto: React.FC<Props> = ({ collection, preferences, cacheWiki }) =>
       onBascule={basculer}
       onArreter={arreter}
       onRelancer={relancer}
+      onRelancerPrix={relancerPrix}
+      prixNonReleves={prixNonReleves}
       erreur={erreur}
     />
   );
