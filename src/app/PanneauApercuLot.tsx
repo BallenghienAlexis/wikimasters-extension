@@ -12,7 +12,7 @@ import { chargerExecution, chargerIgnorees, ecouterExecution, enregistrerJournal
 import { PLAFOND_VALEUR_DEFAUSSE } from '../config/prix';
 import { plafondDefausse, preferencesParDefaut, type Preferences } from '../lib/tri';
 import SelectionVenteDefausse from './SelectionVenteDefausse';
-import { FRAICHEUR_SANS_PRIX_MS, choixInitial, idsSansPrixConfirme, precocher, resumerSansPrix, retirerCochesPerimees, verdictsDesCartes, versSelection, type Choix, type ChoixCarte } from '../lib/selectionLot';
+import { FRAICHEUR_SANS_PRIX_MS, causesSansValeur, choixInitial, idsSansPrixConfirme, precocher, resumerSansPrix, retirerCochesPerimees, verdictsDesCartes, versSelection, type Choix, type ChoixCarte } from '../lib/selectionLot';
 import SelectionFavoris from './SelectionFavoris';
 import { basculesApresTout, favorisDecoches as calculerDecoches, propositionsFavori, sansFavorisDecoches } from '../lib/selectionFavoris';
 import type { EditionCarte } from '../lib/collection';
@@ -342,6 +342,10 @@ const PanneauApercuLot: React.FC<Props> = ({
   const sansPrixEns: ReadonlySet<string> = sansPrixVerdicts;
   const sansPrix = [...sansPrixVerdicts];
   const resumeSansPrix = resumerSansPrix(collection.cartes, preferences, sansPrixEns);
+  const causes = useMemo(
+    () => causesSansValeur(collection.cartes, prixLus, preferences, sansPrixEns, maintenantPrix, FRAICHEUR_SANS_PRIX_MS),
+    [collection.cartes, prixLus, preferences, sansPrixEns, maintenantPrix],
+  );
 
   const phase = exec?.etat.etat ?? null;
   useEffect(() => {
@@ -481,6 +485,7 @@ const PanneauApercuLot: React.FC<Props> = ({
           plafond={plafond}
           sansPrix={sansPrixEns}
           resumeSansPrix={resumeSansPrix}
+          causesSansValeur={causes}
           verdicts={verdicts ?? undefined}
           onVoirVerdicts={() => setVerdictsDemandes(true)}
           onReevaluerGardees={() => {
