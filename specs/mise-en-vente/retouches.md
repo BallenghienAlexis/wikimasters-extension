@@ -29,3 +29,7 @@
 - `src/lib/selectionLot.ts:116` (`resumerSansPrix` / `precocher`) : le plafond de 10 compte aussi les cartes déjà cochées à la main (`actuel`) ; ignorer celles-ci.
 - `src/lib/lot.ts:406` : `config.sansPrix.includes` sur un tableau pour chaque carte (environ 2 600) ; passer par un `Set`.
 - `src/app/SelectionVenteDefausse.tsx:124` : avertissement « cartes sans prix » sans capture aux 3 breakpoints ni test e2e.
+
+## À reprendre (2026-12-28, PR #280, relance bloquée sur « limite d’enchères »)
+
+- `src/content/suiviVentes.ts` (branche `resultat.classe === 'passee'` de `relancerUne`) : une carte « passée » (prix du marché introuvable à la relecture `price-history`) ne compte pas dans `refusSuite`. Si beaucoup de cartes éligibles n’ont pas de prix, un passage peut enchaîner jusqu’à 12 relectures `price-history` (0,2 s plus gigue entre deux, sous le verrou), puis recommencer 10 s plus tard ; total borné car chaque carte est écartée un jour. Piste : faire compter les cartes passées dans une attente progressive à partir de 3 de suite.

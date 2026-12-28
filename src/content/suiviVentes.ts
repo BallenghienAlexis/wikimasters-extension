@@ -441,6 +441,8 @@ export function creerSuiviVentes(deps: DependancesSuiviVentes): SuiviVentesAuto 
       poser(r.active);
     }
     if (dernier === 'ecartee') finSurEcartee();
+    // Essais épuisés (même juste après une réussite) avec une place peut-être encore libre : nouvel essai 10 s plus tard.
+    if (essais >= MAX_ESSAIS_PAR_PASSE && reessaiLe === null) reessaiLe = deps.horloge.now() + DELAI_REESSAI_PLACE_MS;
     return lancees > 0;
   }
 
