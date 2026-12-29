@@ -2,7 +2,8 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { DUREE_FORCEE_MINUTES, detailDureeEnchere, observations, type EvenementVente } from '../lib/affluence';
 import { normaliser, type Carte } from '../lib/collection';
 import { bilanGardees, groupeDeGarde, LIBELLES_GROUPE_GARDE, noterInstantane, reevaluerEtComparer, type Changements, type GroupeGarde } from '../lib/reevaluationGardees';
-import { conseilLancement, estProposablePourDefausse, type Choix, type ChoixCarte, type Verdict } from '../lib/selectionLot';
+import { conseilLancement, estProposablePourDefausse, FRAICHEUR_SANS_PRIX_MS, type CausesSansValeur, type Choix, type ChoixCarte, type Verdict } from '../lib/selectionLot';
+import { ancienneteMaxPrixMs } from '../lib/ordonnanceur';
 import { NB, CLASSE_BOUTON } from './apercuLot';
 import { chargerEncheres10Min, ecouterEncheres10Min } from '../lib/stockage';
 import SectionRepliable from './SectionRepliable';
@@ -16,6 +17,8 @@ interface Props {
   sansPrix?: ReadonlySet<string>;
   /** Cartes sans prix défaussables par la pré-coche, et si leur nombre dépasse le plafond (rien n’est alors pré-coché). */
   resumeSansPrix?: { nombre: number };
+  /** Cartes gardées seulement faute de valeur connue, par cause (2026-12-27). */
+  causesSansValeur?: CausesSansValeur;
   /** Verdict de chaque carte avec les règles courantes (recalculé, jamais mis en cache). */
   verdicts?: ReadonlyMap<string, Verdict>;
   /** Demande le calcul des verdicts (paresseux : coûteux sur une grosse collection). */
@@ -31,13 +34,15 @@ interface Props {
 }
 
 const PAS = 30;
+const fraicheurJours = FRAICHEUR_SANS_PRIX_MS / 86_400_000;
+const peremptionJours = Math.round(ancienneteMaxPrixMs / 86_400_000);
 type Vue = 'defausser' | 'vendre' | 'gardees' | 'toutes';
 type SousVue = 'toutes' | GroupeGarde;
 
 const LIBELLES_CHOIX: Record<ChoixCarte, string> = { aucun: 'Rien', vendre: 'Enchère', defausser: 'Défausser' };
 
 /** Choix des cartes à défausser ou à mettre aux enchères : listes courtes par vue, un motif bref et trois boutons par carte. Rien n’est envoyé ici. */
-const SelectionVenteDefausse: React.FC<Props> = ({ cartes, choix, plafond, sansPrix, resumeSansPrix, verdicts, onVoirVerdicts, onReevaluerGardees, onChoisir, onPrecocher, onVider, ventes }) => {
+const SelectionVenteDefausse: React.FC<Props> = ({ cartes, choix, plafond, sansPrix, resumeSansPrix, causesSansValeur, verdicts, onVoirVerdicts, onReevaluerGardees, onChoisir, onPrecocher, onVider, ventes }) => {
   const [vue, setVue] = useState<Vue>('defausser');
   const [recherche, setRecherche] = useState('');
   const [sousVue, setSousVue] = useState<SousVue>('toutes');
@@ -67,9 +72,6 @@ const SelectionVenteDefausse: React.FC<Props> = ({ cartes, choix, plafond, sansP
   const nbVendre = useMemo(() => proposables.filter((c) => choix.get(c.id)?.choix === 'vendre').length, [proposables, choix]);
   const nbExemplairesDefausses = useMemo(() => proposables.reduce((n, c) => (choix.get(c.id)?.choix === 'defausser' ? n + (choix.get(c.id)?.exemplaires ?? 1) : n), 0), [proposables, choix]);
   const nbGardees = useMemo(() => (verdicts ? cartes.filter((c) => verdicts.get(c.id)?.action === 'garder').length : 0), [cartes, verdicts]);
-
-  // Cartes sans valeur dont le site n’a pas (encore) confirmé l’absence de prix : défausse impossible tant que le prix n’est pas relevé.
-  const nbSansValeur = useMemo(() => proposables.filter((c) => c.valeurMarchande === null && sansPrix?.has(c.id) !== true).length, [proposables, sansPrix]);
 
   const liste = useMemo(() => {
     const q = normaliser(recherche.trim());
@@ -190,10 +192,39 @@ const SelectionVenteDefausse: React.FC<Props> = ({ cartes, choix, plafond, sansP
           {resumeSansPrix.nombre} carte(s) sans prix trouvé proposée(s) en défausse (relevé de moins de 7 jours, aucune règle de garde).
         </p>
       )}
-      {nbSansValeur > 0 && (
-        <p className="mt-2 text-sm" data-testid="avertissement-sans-valeur">
-          {nbSansValeur} carte(s) sans valeur connue ne peuvent pas être défaussées : le site n’a pas encore confirmé qu’aucun prix n’existe. Lancez « Lire les prix non relevés » (onglet Synchro) pour relever leurs prix : celles sans vente récente seront ensuite proposées en défausse si aucune règle ne les garde.
-        </p>
+      {causesSansValeur && causesSansValeur.total > 0 && (
+        <div className="mt-2 text-sm" data-testid="avertissement-sans-valeur">
+          <p>
+            {causesSansValeur.total} carte(s) gardée(s) seulement parce que leur valeur est inconnue (les cartes gardées par une autre règle ne sont pas comptées) :
+          </p>
+          <ul className="ml-5 list-disc">
+            {causesSansValeur.preuveAncienne > 0 && (
+              <li data-testid="cause-preuve-ancienne">
+                {causesSansValeur.preuveAncienne} sans vente sur 4 semaines, mais relevé de plus de {fraicheurJours} jours : trop ancien pour une défausse, relu automatiquement à {peremptionJours} jours.
+              </li>
+            )}
+            {causesSansValeur.anciennesVentes > 0 && (
+              <li data-testid="cause-anciennes-ventes">
+                {causesSansValeur.anciennesVentes} sans vente récente, mais d’anciennes ventes au-dessus du plafond de défausse ({plafond}) : gardées.
+              </li>
+            )}
+            {causesSansValeur.sansPreuve > 0 && (
+              <li data-testid="cause-sans-preuve">
+                {causesSansValeur.sansPreuve} relevée(s) sans preuve d’absence de vente (carte passée, sans route de prix ou relevé venu d’un autre PC) : relues automatiquement à {peremptionJours} jours.
+              </li>
+            )}
+            {causesSansValeur.jamaisRelevees > 0 && (
+              <li data-testid="cause-jamais-relevees">
+                {causesSansValeur.jamaisRelevees} jamais relevée(s) : la prochaine synchro les relève en premier (« Forcer la synchro », onglet Synchro).
+              </li>
+            )}
+          </ul>
+          {causesSansValeur.preuveAncienne + causesSansValeur.sansPreuve + causesSansValeur.jamaisRelevees > 0 && (
+            <p data-testid="conseil-prix-non-releves">
+              Pour ne pas attendre, « Lire les prix non relevés » (onglet Synchro) relit tout de suite les cartes trop anciennes, sans preuve ou jamais relevées.
+            </p>
+          )}
+        </div>
       )}
       <div className="mt-3 flex flex-wrap gap-2" role="group" aria-label="Vue des cartes">
         {onglet('defausser', 'À défausser', nbDefausser)}

@@ -16,11 +16,11 @@ const carte: Carte = {
 }
 const vente = (id: string, finDans: number) => ({ id, card_id: `ex-${id}`, base_amount: 50, current_bid: null, effective_bid: 50, created_at: iso(T0), end_at: iso(T0 + finDans), card: { wikipedia_title: `T${id}` } })
 
-function monde(opts: { reponses: Array<{ statut: number; json: unknown }>; relance?: boolean; resultat?: ResultatAction; visible?: boolean; actif?: boolean; synchroRecente?: boolean; pauseLots?: number; lotEnCours?: boolean; etat?: EtatOrdonnanceur; surcouches?: () => Promise<void>; preferences?: Preferences; carte?: Carte; synchroPcAJour?: () => Promise<boolean>; encheres10Min?: () => Promise<boolean> }) {
+function monde(opts: { reponses: Array<{ statut: number; json: unknown }>; relance?: boolean; resultat?: ResultatAction; visible?: boolean; actif?: boolean; synchroRecente?: boolean; pauseLots?: number; lotEnCours?: boolean; etat?: EtatOrdonnanceur; surcouches?: () => Promise<void>; preferences?: Preferences; carte?: Carte; cartes?: Carte[]; resultats?: Array<(o: Action) => ResultatAction>; synchroPcAJour?: () => Promise<boolean>; encheres10Min?: () => Promise<boolean> }) {
   let t = T0
   // Le bail du suivi est le sien : celui de la synchro globale (tenu ou non) ne le concerne pas.
   let bailValeur: number | null = null
-  let globalEtat: EtatOrdonnanceur | null = opts.etat ?? (opts.synchroRecente === false ? { ...etatInitial(), arretJusqua: T0 + 3_600_000 } : { ...etatInitial(), cardIds: { c: 'card-site-c' } })
+  let globalEtat: EtatOrdonnanceur | null = opts.etat ?? (opts.synchroRecente === false ? { ...etatInitial(), arretJusqua: T0 + 3_600_000 } : { ...etatInitial(), cardIds: Object.fromEntries((opts.cartes ?? [opts.carte ?? carte]).map((k) => [k.id, `card-site-${k.id}`])) })
   const etat = { suivi: suiviVide() as SuiviVentes, statut: null as StatutRelanceVentes | null, suiviEtat: null as EtatSuiviVentes | null, verrous: 0, lancements: [] as LancementVente[], ecartes: {} as Record<string, number>, lectures: 0, ordres: [] as Action[] }
   const reponses = [...opts.reponses]
   const deps: DependancesSuiviVentes = {
@@ -30,7 +30,7 @@ function monde(opts: { reponses: Array<{ statut: number; json: unknown }>; relan
       etat.lectures += 1
       return reponses.shift() ?? { statut: 200, json: { selling: [], history: [], maxConcurrentAuctions: 5 } }
     },
-    emettre: async (o) => (etat.ordres.push(o), opts.resultat ?? { classe: 'reussie', codeHttp: 201, cause: 'action réussie' }),
+    emettre: async (o) => (etat.ordres.push(o), opts.resultats?.length ? opts.resultats.shift()!(o) : opts.resultat ?? { classe: 'reussie', codeHttp: 201, cause: 'action réussie' }),
     visible: () => opts.visible ?? true,
     actif: async () => opts.actif ?? true,
     verrou: async (f) => {
@@ -48,7 +48,7 @@ function monde(opts: { reponses: Array<{ statut: number; json: unknown }>; relan
     enregistrerSuivi: async (s) => void (etat.suivi = s),
     chargerStatut: async () => etat.statut,
     enregistrerStatut: async (s) => void (etat.statut = s),
-    chargerCollection: async () => ({ ...collectionVide(), cartes: [opts.carte ?? carte] }),
+    chargerCollection: async () => ({ ...collectionVide(), cartes: opts.cartes ?? [opts.carte ?? carte] }),
     chargerPreferences: async () => opts.preferences ?? preferencesParDefaut(),
     ...(opts.surcouches ? { chargerSurcouchesThemes: opts.surcouches } : {}),
     chargerLancements: async () => etat.lancements,
@@ -134,13 +134,81 @@ describe('cycle de suivi des mises en vente', () => {
     expect(m.etat.ecartes['ex-c']).toBeGreaterThan(m.maintenant())
     expect(m.etat.statut?.etat).not.toBe('pause')
   })
-  it('relance : 409 limite d’enchères ou conflit non reconnu : attente d’une minute, rien d’écarté', async () => {
-    for (const cause of ['limite d’enchères atteinte', 'conflit signalé par le site']) {
-      const m = monde({ reponses: [ok([])], relance: true, resultat: { classe: 'echec', codeHttp: 409, cause } })
+  it('relance : 409 « Limite de 5 enchères actives » : attente d’une minute, rien d’écarté', async () => {
+    for (const r of [{ cause: 'limite d’enchères atteinte' }, { cause: 'conflit signalé par le site', diagnostic: 'POST /api/marketplace → 409 Limite de 5 enchères actives atteinte.' }]) {
+      const m = monde({ reponses: [ok([])], relance: true, resultat: { classe: 'echec', codeHttp: 409, ...r } })
       await m.suivi.cycle()
       expect(m.etat.ecartes['ex-c']).toBeUndefined()
       expect(m.etat.statut?.etat).toBe('pause')
+      expect(m.etat.statut?.message).toContain('0 en cours sur 5')
     }
+  })
+  it('relance : 409 non reconnu (propre à la carte) : carte mise de côté 30 min, une autre carte prend la place aussitôt', async () => {
+    const autre: Carte = { ...carte, id: 'd', titre: 'Chat chartreux', description: 'race de chat', idsSite: ['ex-d'], valeurMarchande: 120 }
+    const m = monde({
+      reponses: [ok([])],
+      relance: true,
+      cartes: [carte, autre],
+      resultats: [
+        () => ({ classe: 'echec', codeHttp: 409, cause: 'conflit signalé par le site', diagnostic: 'POST /api/marketplace → 409 Carte récemment invendue : réessayez plus tard' }),
+      ],
+    })
+    await m.suivi.cycle()
+    // L'ordre des cartes dépend de l'heure (forte ou creuse) : seule compte la seconde carte, différente de la première.
+    const ids = m.etat.ordres.map((o) => (o.type === 'enchere' ? o.idExemplaire : ''))
+    expect(new Set(ids)).toEqual(new Set(['ex-c', 'ex-d']))
+    expect(m.etat.ecartes[ids[0]!]).toBe(T0 + 30 * 60_000)
+    expect(m.etat.statut?.etat).not.toBe('pause')
+    expect(m.etat.lancements.map((l) => l.resultat)).toEqual(['echec', 'reussie'])
+  })
+  it('relance : « limite » deux fois de suite sur la même carte alors qu’une place est libre : carte mise de côté, une autre essayée la minute suivante', async () => {
+    const autre: Carte = { ...carte, id: 'd', titre: 'Chat chartreux', description: 'race de chat', idsSite: ['ex-d'], valeurMarchande: 120 }
+    const limite = (): ResultatAction => ({ classe: 'echec', codeHttp: 409, cause: 'limite d’enchères atteinte' })
+    const m = monde({ reponses: [ok([]), ok([]), ok([])], relance: true, cartes: [carte, autre], resultats: [limite, limite] })
+    const delais: number[] = []
+    for (let i = 0; i < 3; i += 1) {
+      delais.push(await m.suivi.cycle())
+      expect(m.etat.ordres).toHaveLength(i + 1) // jamais plus d’un envoi par minute
+      m.avancer(delais.at(-1)!)
+    }
+    expect(delais.slice(0, 2)).toEqual([60_000, 60_000])
+    const ids = m.etat.ordres.map((o) => (o.type === 'enchere' ? o.idExemplaire : ''))
+    expect(ids[1]).toBe(ids[0])
+    expect(ids[2]).not.toBe(ids[0])
+    expect(m.etat.ecartes[ids[0]!]).toBeGreaterThan(m.maintenant())
+    expect(m.etat.lancements.at(-1)?.resultat).toBe('reussie')
+  })
+  it('relance : prix du marché introuvable : la carte est écartée et une autre part dans le même passage', async () => {
+    const autre: Carte = { ...carte, id: 'd', titre: 'Chat chartreux', description: 'race de chat', idsSite: ['ex-d'], valeurMarchande: 120 }
+    const m = monde({ reponses: [ok([])], relance: true, cartes: [carte, autre], resultats: [() => ({ classe: 'passee', codeHttp: 404, cause: 'prix du marché introuvable' })] })
+    await m.suivi.cycle()
+    expect(m.etat.ordres).toHaveLength(2)
+    expect(m.etat.lancements.map((l) => l.resultat)).toEqual(['echec', 'reussie'])
+    expect(m.etat.lancements[0]!.titre).not.toBe(m.etat.lancements[1]!.titre)
+  })
+  it('relance : prix introuvable pour toutes les cartes : 12 essais au plus par passage, puis nouvel essai 10 s plus tard', async () => {
+    const cartes: Carte[] = Array.from({ length: 20 }, (_, i) => ({ ...carte, id: `k${i}`, titre: `Berger ${i}`, idsSite: [`ex-k${i}`], valeurMarchande: 100 + i }))
+    const passee = (): ResultatAction => ({ classe: 'passee', codeHttp: 404, cause: 'prix du marché introuvable' })
+    const m = monde({ reponses: [ok([])], relance: true, cartes, resultats: Array.from({ length: 30 }, () => passee) })
+    const delai = await m.suivi.cycle()
+    expect(m.etat.ordres).toHaveLength(12)
+    expect(delai).toBe(10_000)
+  })
+  it('relance : 409 non reconnus en série : 3 envois, puis attente progressive (jamais de rafale)', async () => {
+    const cartes: Carte[] = Array.from({ length: 30 }, (_, i) => ({ ...carte, id: `k${i}`, titre: `Berger ${i}`, idsSite: [`ex-k${i}`], valeurMarchande: 100 + i }))
+    const conflit = (): ResultatAction => ({ classe: 'echec', codeHttp: 409, cause: 'conflit signalé par le site' })
+    const m = monde({ reponses: [], relance: true, cartes, resultats: Array.from({ length: 40 }, () => conflit) })
+    const delais: number[] = []
+    const envois: number[] = []
+    for (let i = 0; i < 4; i += 1) {
+      delais.push(await m.suivi.cycle())
+      envois.push(m.etat.ordres.length)
+      m.avancer(delais.at(-1)!)
+    }
+    expect(envois).toEqual([3, 4, 5, 6])
+    // La place libre n'est jamais retentée avant 10 s (règle du 2026-11-21), puis l'attente s'allonge de 5 s par refus.
+    expect(delais).toEqual([10_000, 10_000, 15_000, 20_000])
+    expect(m.etat.statut?.etat).toBe('pause')
   })
   it('relance : synchro entre PC périmée, aucune mise en vente ; dépendance qui échoue vaut périmée ; absente, comportement inchangé', async () => {
     const m1 = monde({ reponses: [ok([])], relance: true, synchroPcAJour: async () => false })
@@ -185,9 +253,11 @@ describe('cycle de suivi des mises en vente', () => {
     expect(m.etat.ordres).toHaveLength(0)
     expect(attente).toBeLessThanOrEqual(20_000)
   })
-  it('relance : prix introuvable (passée), nouvelle tentative sous 10 s', async () => {
+  it('relance : prix introuvable (passée) et plus aucune autre carte éligible : carte écartée, aucune rafale, cadence normale', async () => {
     const m = monde({ reponses: [ok([])], relance: true, resultat: { classe: 'passee', codeHttp: 404, cause: 'prix du marché indisponible' } })
-    expect(await m.suivi.cycle()).toBeLessThanOrEqual(10_000)
+    expect(await m.suivi.cycle()).toBe(300_000)
+    expect(m.etat.ordres).toHaveLength(1)
+    expect(m.etat.ecartes['ex-c']).toBeGreaterThan(m.maintenant())
   })
   it('relance : envoi en échec (500), la place libre est retentée dès la fin de l’attente, pas 5 min plus tard', async () => {
     const m = monde({ reponses: [ok([vente('a', 3_600_000)]), ok([vente('a', 3_600_000)])], relance: true, resultat: { classe: 'echec', codeHttp: 500, cause: 'erreur serveur' } })

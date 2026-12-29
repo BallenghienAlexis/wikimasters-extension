@@ -17,7 +17,7 @@ const enCours = (code: string, finDans = 3_600_000) => ({ id: `v-${code}`, card_
 const fin = (code: string, status: string, dans: number) => ({ id: `v-${code}`, card_id: `ex-${code}`, base_amount: 50, current_bid: null, effective_bid: 50, final_price: status === 'settled_sold' ? 80 : null, status, snapshot_rarity: 'C', created_at: iso(T0 - 4_000_000), settled_at: iso(T0 + dans), end_at: iso(T0 + dans), card: { wikipedia_title: `Carte ${code}` } })
 const liste = (selling: unknown[], history: unknown[]) => ({ statut: 200, json: { selling, history, maxConcurrentAuctions: 5 } })
 
-function monde(opts: { reponses: Array<{ statut: number; json: unknown }>; cartes: Carte[]; resultats?: ResultatAction[] }) {
+function monde(opts: { reponses: Array<{ statut: number; json: unknown }>; cartes: Carte[]; resultats?: ResultatAction[]; refuser?: (o: Action) => ResultatAction | null }) {
   let t = T0
   const reponses = [...opts.reponses]
   const resultats = [...(opts.resultats ?? [])]
@@ -27,7 +27,7 @@ function monde(opts: { reponses: Array<{ statut: number; json: unknown }>; carte
     horloge: { now: () => t, attendreJusqua: async (e) => void (t = Math.max(t, e)) },
     gigue: () => 0,
     transport: async () => reponses.shift() ?? liste([], []),
-    emettre: async (o) => (etat.ordres.push(o), resultats.shift() ?? { classe: 'reussie', codeHttp: 201, cause: 'action réussie' }),
+    emettre: async (o) => (etat.ordres.push(o), opts.refuser?.(o) ?? resultats.shift() ?? { classe: 'reussie', codeHttp: 201, cause: 'action réussie' }),
     visible: () => true,
     actif: async () => true,
     verrou: async (f) => (etat.verrous++, f()),
@@ -81,6 +81,22 @@ describe('fins d’enchères simultanées', () => {
     expect(m.etat.lancements.map((l) => l.issue).sort()).toEqual(['annulee', 'non-vendue', 'vendue'])
     expect(m.etat.lancements.every((l) => l.resultat === 'reussie')).toBe(true)
     expect(m.etat.verrous).toBe(4)
+  })
+
+  it('invendues en délai de remise en vente (409 non reconnu) : elles sont mises de côté et les places vont aux autres cartes, sans attente d’une minute', async () => {
+    // Relevé d'Alexis (2026-12-28) : « la relance attend une place » alors que les 5 places étaient libres ; une seule carte repartait.
+    const m = monde({
+      reponses: [liste([], [fin('U1', 'settled_unsold', -3000), fin('U2', 'settled_unsold', -2000), fin('S', 'settled_sold', -1000)])],
+      cartes: [carte('U1', 100), carte('U2', 110), carte('E1', 200), carte('E2', 150), carte('E3', 120)],
+      refuser: (o) => (ex(o).startsWith('ex-U') ? { classe: 'echec', codeHttp: 409, cause: 'conflit signalé par le site', diagnostic: 'POST /api/marketplace → 409 Carte récemment invendue' } : null),
+    })
+    await m.suivi.cycle()
+    const lancees = m.etat.lancements.filter((l) => l.resultat === 'reussie').map((l) => l.titre).sort()
+    expect(lancees).toEqual(['Carte E1', 'Carte E2', 'Carte E3'])
+    expect(m.etat.ecartes['ex-U1']).toBe(T0 + 30 * 60_000)
+    expect(m.etat.ecartes['ex-U2']).toBe(T0 + 30 * 60_000)
+    expect(m.etat.statut?.etat).not.toBe('pause')
+    expect(m.etat.suivi.aTraiter).toEqual([])
   })
 
   it('annulée : une carte est remise en vente, mais jamais la carte annulée', async () => {
