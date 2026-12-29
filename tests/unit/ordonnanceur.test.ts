@@ -14,6 +14,8 @@ import {
   type DependancesSynchro,
   type EtatOrdonnanceur,
   type ReponseApi,
+  compterPrixNonReleves,
+  prixNonReleve,
 } from '../../src/lib/ordonnanceur';
 
 // Toutes les données sont fictives : aucun contenu du compte réel.
@@ -612,6 +614,31 @@ describe('ordonnanceur — critère 3 : prix', () => {
     const b = banc(siteFictif(4), collection, etat);
     await synchroniser(b.deps);
     expect(cheminsPrix(b).map((c) => /card-(\d)/.exec(c)![1])).toEqual(['2', '3', '1']);
+  });
+
+  it('« Lire les prix non relevés » : seules les cartes sans valeur ni absence de vente confirmée depuis moins de 7 jours, sans plafond (2026-12-28)', async () => {
+    const cartes = [1, 2, 3, 4, 5, 6].map((n) => carteLocale(n, n === 1 ? { valeurMarchande: 51 } : {}));
+    const collection = collectionDe(cartes);
+    const ids = Object.fromEntries(cartes.map((c, i) => [c.id, `card-${i + 1}`]));
+    const etat = etatLu(collection, ids);
+    etat.prix[idCarte(1)] = { valeur: 51, releveLe: T0 - 40 * JOUR, v: 2 }; // valeur connue (même périmée) : pas lue
+    // carte 2 : jamais relevée
+    etat.prix[idCarte(3)] = { valeur: null, releveLe: T0 - 2 * JOUR, v: 2, sansVente: true }; // confirmée récemment : pas lue
+    etat.prix[idCarte(4)] = { valeur: null, releveLe: T0 - 10 * JOUR, v: 2, sansVente: true }; // confirmée il y a plus de 7 jours : lue
+    etat.prix[idCarte(5)] = { valeur: null, releveLe: T0 - 20 * JOUR, v: 2 }; // relevé sans preuve (fusion entre PC) : lue, plus ancien
+    etat.prix[idCarte(6)] = { valeur: null, releveLe: T0 - 3 * JOUR, v: 2, sansRoute: true }; // 404 récent : pas lue
+    const b = banc(siteFictif(6), collection, etat);
+    await synchroniser({ ...b.deps, prixNonReleves: true });
+    expect(cheminsPrix(b).map((c) => /card-(\d)/.exec(c)![1])).toEqual(['2', '5', '4']);
+  });
+
+  it('prixNonReleve : une valeur connue (saisie à la main comprise) n’est jamais relue ; compterPrixNonReleves ne compte que les cartes possédées', () => {
+    const saisie = carteLocale(1, { valeurMarchande: 4, valeurSaisie: true });
+    expect(prixNonReleve(saisie, { valeur: null, releveLe: T0 - 40 * JOUR, v: 2 }, T0)).toBe(false);
+    const libre = carteLocale(2, {});
+    expect(prixNonReleve(libre, undefined, T0)).toBe(true);
+    const nonReliee = { ...carteLocale(3, {}), idsSite: null };
+    expect(compterPrixNonReleves([libre, nonReliee], { prix: {}, cardIds: { [libre.id]: 'card-2', [nonReliee.id]: 'card-3' } }, T0)).toBe(1);
   });
 
   it.each([

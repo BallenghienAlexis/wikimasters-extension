@@ -311,6 +311,39 @@ describe('relance explicite du joueur', () => {
     expect(b.evenements.map((e) => e.titre)).toContain('Synchronisation automatique : relance demandée');
   });
 
+  it('« Lire les prix non relevés » reçu pendant une synchro est rejoué à sa fin en mode prix, et partage la limite d’une par minute (2026-12-28)', async () => {
+    const b = banc({});
+    const site = siteFictif(2);
+    let libere: () => void = () => undefined;
+    const porte = new Promise<void>((r) => {
+      libere = r;
+    });
+    let premiere = true;
+    b.deps.transport = async (c) => {
+      b.chemins.push(c);
+      if (premiere) {
+        premiere = false;
+        await porte;
+      }
+      return site(c);
+    };
+    let commune: number | null = null;
+    b.deps.derniereRelance = { lire: async () => commune, ecrire: async (t) => { commune = t; } };
+    const synchro = creerSynchroAuto(b.deps);
+    const enCours = synchro.declencher();
+    await new Promise((r) => setTimeout(r, 0));
+    expect(await synchro.relancerPrixNonReleves()).toBeNull();
+    libere();
+    await enCours;
+    await new Promise((r) => setTimeout(r, 50));
+    expect(b.evenements.map((e) => e.titre)).toContain('Synchronisation automatique : lecture des prix non relevés demandée');
+    // Moins d'une minute après : ni l'un ni l'autre bouton ne relance.
+    const avant = b.chemins.length;
+    expect(await synchro.relancer()).toBeNull();
+    expect(await synchro.relancerPrixNonReleves()).toBeNull();
+    expect(b.chemins.length).toBe(avant);
+  });
+
   it('option désactivée : aucune requête, même relancée', async () => {
     const b = banc({ actif: false });
     expect(await creerSynchroAuto(b.deps).relancer()).toBeNull();
@@ -424,7 +457,7 @@ describe('T-205 AC1 : déclencheurs de page', () => {
   const options = (declencher = vi.fn(async () => null), arreter = vi.fn()) => {
     let arret: (() => void) | null = null;
     return {
-      synchro: { declencher, arreter, relancer: vi.fn(async () => null), passerCarte: vi.fn() },
+      synchro: { declencher, arreter, relancer: vi.fn(async () => null), relancerPrixNonReleves: vi.fn(async () => null), passerCarte: vi.fn() },
       declencherArret: () => arret?.(),
       ecouterArret: (rappel: () => void) => {
         arret = rappel;
@@ -441,7 +474,7 @@ describe('T-205 AC1 : déclencheurs de page', () => {
     vi.useFakeTimers();
     const v = visibilite(true);
     const o = options();
-    demarrerSynchroAuto({ synchro: o.synchro, visibilite: v.source, ecouterArret: o.ecouterArret, ecouterRelance: () => () => undefined, ecouterPasserCarte: () => () => undefined });
+    demarrerSynchroAuto({ synchro: o.synchro, visibilite: v.source, ecouterArret: o.ecouterArret, ecouterRelance: () => () => undefined, ecouterRelancePrix: () => () => undefined, ecouterPasserCarte: () => () => undefined });
     expect(o.declencher).toHaveBeenCalledTimes(1);
     vi.advanceTimersByTime(DELAI_SYNCHRO_MS);
     expect(o.declencher).toHaveBeenCalledTimes(2);
@@ -453,7 +486,7 @@ describe('T-205 AC1 : déclencheurs de page', () => {
     vi.useFakeTimers();
     const v = visibilite(false);
     const o = options();
-    demarrerSynchroAuto({ synchro: o.synchro, visibilite: v.source, ecouterArret: o.ecouterArret, ecouterRelance: () => () => undefined, ecouterPasserCarte: () => () => undefined });
+    demarrerSynchroAuto({ synchro: o.synchro, visibilite: v.source, ecouterArret: o.ecouterArret, ecouterRelance: () => () => undefined, ecouterRelancePrix: () => () => undefined, ecouterPasserCarte: () => () => undefined });
     vi.advanceTimersByTime(3 * DELAI_SYNCHRO_MS);
     expect(o.declencher).toHaveBeenCalledTimes(1); // chargement de la page seulement
     v.changer(true);
@@ -468,7 +501,7 @@ describe('T-205 AC1 : déclencheurs de page', () => {
   it('la demande d’arrêt de l’interface appelle arreter()', () => {
     vi.useFakeTimers();
     const o = options();
-    demarrerSynchroAuto({ synchro: o.synchro, visibilite: visibilite(true).source, ecouterArret: o.ecouterArret, ecouterRelance: () => () => undefined, ecouterPasserCarte: () => () => undefined });
+    demarrerSynchroAuto({ synchro: o.synchro, visibilite: visibilite(true).source, ecouterArret: o.ecouterArret, ecouterRelance: () => () => undefined, ecouterRelancePrix: () => () => undefined, ecouterPasserCarte: () => () => undefined });
     o.declencherArret();
     expect(o.arreter).toHaveBeenCalledTimes(1);
   });
@@ -481,6 +514,7 @@ describe('T-205 AC1 : déclencheurs de page', () => {
       visibilite: visibilite(true).source,
       ecouterArret: o.ecouterArret,
       ecouterPasserCarte: () => () => undefined,
+      ecouterRelancePrix: () => () => undefined,
       ecouterRelance: (rappel) => {
         relance = rappel;
         return () => {
@@ -494,11 +528,34 @@ describe('T-205 AC1 : déclencheurs de page', () => {
     expect(relance).toBeNull();
   });
 
+  it('la demande « Lire les prix non relevés » de l’interface appelle relancerPrixNonReleves() (2026-12-28)', () => {
+    const o = options();
+    let rappelPrix: (() => void) | null = null;
+    const stop = demarrerSynchroAuto({
+      synchro: o.synchro,
+      visibilite: visibilite(true).source,
+      ecouterArret: o.ecouterArret,
+      ecouterPasserCarte: () => () => undefined,
+      ecouterRelance: () => () => undefined,
+      ecouterRelancePrix: (rappel) => {
+        rappelPrix = rappel;
+        return () => {
+          rappelPrix = null;
+        };
+      },
+    });
+    (rappelPrix as unknown as () => void)();
+    expect(o.synchro.relancerPrixNonReleves).toHaveBeenCalledTimes(1);
+    expect(o.synchro.relancer).not.toHaveBeenCalled();
+    stop();
+    expect(rappelPrix).toBeNull();
+  });
+
   it('la fonction d’arrêt renvoyée supprime minuteur et écouteurs', () => {
     vi.useFakeTimers();
     const v = visibilite(true);
     const o = options();
-    const stop = demarrerSynchroAuto({ synchro: o.synchro, visibilite: v.source, ecouterArret: o.ecouterArret, ecouterRelance: () => () => undefined, ecouterPasserCarte: () => () => undefined });
+    const stop = demarrerSynchroAuto({ synchro: o.synchro, visibilite: v.source, ecouterArret: o.ecouterArret, ecouterRelance: () => () => undefined, ecouterRelancePrix: () => () => undefined, ecouterPasserCarte: () => () => undefined });
     stop();
     vi.advanceTimersByTime(3 * DELAI_SYNCHRO_MS);
     expect(o.declencher).toHaveBeenCalledTimes(1);

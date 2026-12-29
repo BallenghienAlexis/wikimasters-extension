@@ -219,6 +219,11 @@ const SelectionVenteDefausse: React.FC<Props> = ({ cartes, choix, plafond, sansP
               </li>
             )}
           </ul>
+          {causesSansValeur.preuveAncienne + causesSansValeur.sansPreuve + causesSansValeur.jamaisRelevees > 0 && (
+            <p data-testid="conseil-prix-non-releves">
+              Pour ne pas attendre, « Lire les prix non relevés » (onglet Synchro) relit tout de suite les cartes trop anciennes, sans preuve ou jamais relevées.
+            </p>
+          )}
         </div>
       )}
       <div className="mt-3 flex flex-wrap gap-2" role="group" aria-label="Vue des cartes">

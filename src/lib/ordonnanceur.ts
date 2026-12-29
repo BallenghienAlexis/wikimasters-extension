@@ -18,6 +18,7 @@ import { CODE_VERIFICATION_HUMAINE } from './actions';
 import { PAS_ATTENTE_MS } from './ventes';
 import { CODES_ARRET, INTERVALLE_MS, type Horloge } from './file';
 import { VERSION_SCHEMA, aEditionLocale, aValeurSaisie, avecImageLue, type Carte, type Collection } from './collection';
+import { FRAICHEUR_SANS_PRIX_MS } from './selectionLot';
 import { absenceDeVenteProuvee, absenceDeVenteRecente, analyserPage, analyserPrix, analyserTendance, type TendancePrix, sensDuPrix, type SensPrix, decrireForme, diagnosticStats, analyserStats, analyserVentes, type CarteLue, type StatsLues } from './lectureApi';
 
 /** Aucune reprise automatique avant ce délai après un arrêt (401, 403 ou 429 des pages et stats). Même durée que la pause des lots (`PAUSE_LOTS_MS`). */
@@ -36,6 +37,32 @@ export function peremptionPrixMs(r: Pick<PrixReleve, 'valeur' | 'sansVente' | 's
   if (r.sansRoute === true) return memoireSansRoutePrixMs;
   return r.valeur === null && r.sansVente !== true ? memoireSansRoutePrixMs : ancienneteMaxPrixMs;
 }
+/**
+ * Prix « non relevé » (Alexis, 2026-12-28 : « un bouton pour lire uniquement les prix non relevés ») : carte sans valeur connue,
+ * jamais saisie à la main, dont le site n'a pas confirmé l'absence de vente depuis moins de 7 jours (`FRAICHEUR_SANS_PRIX_MS`, la
+ * fraîcheur qu'exige la défausse) ni l'absence de route de prix (404, 30 jours). Ce sont les cartes « sans valeur connue » qui ne
+ * peuvent être ni vendues ni défaussées faute de relevé utile.
+ */
+export function prixNonReleve(carte: Carte, releve: PrixReleve | undefined, maintenant: number): boolean {
+  if (aValeurSaisie(carte) || carte.valeurMarchande !== null) return false;
+  if (releve === undefined) return true;
+  if (releve.valeur !== null) return false;
+  const age = maintenant - releve.releveLe;
+  if (releve.sansRoute === true && age <= memoireSansRoutePrixMs) return false;
+  return !(releve.sansVente === true && age <= FRAICHEUR_SANS_PRIX_MS);
+}
+
+/** Cartes possédées dont le prix n'est pas relevé (décompte du bouton « Lire les prix non relevés »). */
+export function compterPrixNonReleves(cartes: readonly Carte[], etat: Pick<EtatOrdonnanceur, 'prix' | 'cardIds'> | null, maintenant: number): number {
+  let n = 0;
+  for (const c of cartes) {
+    if (!c.rarete || c.idsSite === null || c.idsSite.length === 0 || c.quantite <= 0) continue;
+    if (etat !== null && etat.cardIds[c.id] === undefined) continue;
+    if (prixNonReleve(c, etat?.prix[c.id], maintenant)) n += 1;
+  }
+  return n;
+}
+
 /** Durée d’un bail ; renouvelé avant chaque requête. */
 export const DUREE_BAIL_MS = 2 * 60_000;
 /** Petite pause ajoutée avant chaque demande de prix (en plus de l’intervalle et de la gigue). */
@@ -138,6 +165,12 @@ export interface DependancesSynchro {
   forcer?: boolean;
   /** Plafond de prix par exécution (défaut : aucun, toutes les cartes sans prix sont interrogées). */
   maxPrix?: number;
+  /**
+   * Demande du joueur « Lire les prix non relevés » (2026-12-28) : l'étape Prix ne lit que les cartes de `prixNonReleve`, jamais
+   * relevées d'abord puis les plus anciens relevés, sans le plafond de 100 par passage (le joueur peut arrêter). Même cadence,
+   * pause de prix, gigue, attentes et arrêts que l'étape Prix ordinaire.
+   */
+  prixNonReleves?: boolean;
   /** Annonce, une fois avant la boucle de prix, le nombre de prix qui seront demandés (sans effet sur le plan). */
   annoncerPrix?: (n: number) => void;
   /** Annonce l’attente en cours d’une demande de prix (fin de la pause, code HTTP, vérification anti-bot), ou `null` quand elle réussit. */
@@ -703,6 +736,15 @@ export async function synchroniser(deps: DependancesSynchro): Promise<ResultatSy
     const perimees: Carte[] = [];
     const ancienFormat: Carte[] = [];
     const anciennete = (c: Carte): number => etat.prix[c.id]?.releveLe ?? 0;
+    if (deps.prixNonReleves === true) {
+      for (const c of parId.values()) {
+        if (!luesCetteSynchro.has(c.id) || !c.rarete || !etat.cardIds[c.id]) continue;
+        if (!prixNonReleve(c, etat.prix[c.id], maintenant)) continue;
+        (etat.prix[c.id] === undefined ? nouvelles : perimees).push(c);
+      }
+      perimees.sort((a, b) => anciennete(a) - anciennete(b));
+      return [...nouvelles, ...perimees];
+    }
     for (const c of parId.values()) {
       // Une carte absente de la lecture du jour (vendue, défaussée) n’a plus de route de prix : le site répondrait 403.
       if (!luesCetteSynchro.has(c.id)) continue;
@@ -760,7 +802,7 @@ export async function synchroniser(deps: DependancesSynchro): Promise<ResultatSy
       await deps.enregistrer(instantane(), etat);
     }
     // Cartes sans prix (ou périmé) : 100 au plus par passage (Alexis, 2026-11-26, avant : sans plafond depuis le 2026-11-15).
-    const plafond = deps.maxPrix ?? MAX_PRIX_PAR_PASSAGE;
+    const plafond = deps.maxPrix ?? (deps.prixNonReleves === true ? Number.POSITIVE_INFINITY : MAX_PRIX_PAR_PASSAGE);
     const retenues = candidatsPrix().slice(0, Math.max(0, plafond));
     deps.annoncerPrix?.(retenues.length);
     for (const carte of retenues) {

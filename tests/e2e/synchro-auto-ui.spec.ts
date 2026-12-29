@@ -72,6 +72,32 @@ test('arrêt du site : le texte donne le code', async ({ pageCollection: page })
   await expect(page.getByRole('button', { name: 'Arrêter' })).toHaveCount(0);
 });
 
+test('« Lire les prix non relevés » écrit sa demande, à côté de « Forcer la synchro » (2026-12-28)', async ({ pageCollection: page }) => {
+  await poser(page, { collection: COLLECTION, syncAuto: true, derniereSynchro: Date.now() - 3_600_000 });
+  await expect(page.getByRole('button', { name: 'Forcer la synchro' })).toBeVisible();
+  const bouton = page.getByTestId('relancer-prix');
+  await expect(bouton).toContainText('Lire les prix non relevés');
+  await bouton.click();
+  await expect.poll(() => page.evaluate(async () => typeof (await chrome.storage.local.get('relancePrixNonReleves')).relancePrixNonReleves)).toBe('number');
+  expect(await page.evaluate(async () => (await chrome.storage.local.get('relanceSynchro')).relanceSynchro)).toBeUndefined();
+});
+
+for (const { name, width, height } of [
+  { name: 'mobile', width: 375, height: 812 },
+  { name: 'tablet', width: 768, height: 1024 },
+  { name: 'desktop', width: 1280, height: 800 },
+]) {
+  test(`capture du bouton « Lire les prix non relevés » ${name}`, async ({ pageCollection: page }) => {
+    await page.setViewportSize({ width, height });
+    await poser(page, { collection: COLLECTION, syncAuto: true, derniereSynchro: Date.now() - 3_600_000 });
+    const section = page.getByTestId('synchro-auto');
+    await expect(page.getByTestId('relancer-prix')).toBeVisible();
+    const debordement = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+    expect(debordement).toBeLessThanOrEqual(0);
+    await section.screenshot({ path: `test-results/captures/prix-non-releves-${name}.png` });
+  });
+}
+
 test.describe('captures de la synchronisation automatique', () => {
   const BREAKPOINTS = [
     { name: 'mobile', width: 375, height: 812 },
