@@ -203,6 +203,17 @@ describe('fusion', () => {
     expect(lireSauvegarde(JSON.stringify(mauvais)).ok).toBe(false);
   });
 
+  it('transporte la baisse après une non-vente (0 compris) ; celle d’ici prime, une valeur illisible est ignorée', () => {
+    const avec = (baisseNonVente: number) => donnees([], { preferences: { version: 2, mesThemes: [], amis: [], baisseNonVente } });
+    const s = lire(ecrire(avec(0)));
+    expect(s.preferences.baisseNonVente).toBe(0);
+    const r = appliquerImport(donnees([]), s, 'garder-ici');
+    expect(r.ok && r.donnees.preferences.baisseNonVente).toBe(0);
+    const r2 = appliquerImport(avec(30), s, 'garder-ici');
+    expect(r2.ok && r2.donnees.preferences.baisseNonVente).toBe(30);
+    expect(lire(ecrire(avec(100))).preferences.baisseNonVente).toBeUndefined();
+  });
+
   it('est idempotente', () => {
     const d = donnees([carte('a', { })]);
     const s = lire(ecrire(d));

@@ -40,6 +40,37 @@ test.describe('onglet Mise en vente', () => {
     await expect(mode).not.toBeChecked();
   });
 
+  test('baisse après une non-vente : réglée dans Réglages, saisie validée, reprise dans l’historique', async ({ pageCollection }, infos) => {
+    const t = Date.now();
+    await pageCollection.evaluate((maintenant) =>
+      chrome.storage.local.set({
+        suiviVentes: {
+          version: 1, releveLe: maintenant, max: 5, actives: [], nonVentes: { 'C|Carte fictive': 2 }, finsVues: ['h1'],
+          terminees: [{ id: 'h1', titre: 'Carte fictive', rarete: 'C', prixDepart: 50, prixFinal: null, creeLe: maintenant - 7200000, finLe: maintenant - 3600000 }],
+        },
+      }), t);
+    const lue = () => pageCollection.evaluate(() => chrome.storage.local.get('preferences').then((r) => (r.preferences as { baisseNonVente?: number } | undefined)?.baisseNonVente));
+    await allerA(pageCollection, 'reglages');
+    await pageCollection.getByRole('button', { name: /Baisse après une non-vente/ }).click();
+    const champ = pageCollection.getByRole('spinbutton', { name: /Baisse à chaque non-vente/ });
+    await expect(champ).toHaveValue('50');
+    await champ.fill('20');
+    await expect.poll(lue).toBe(20);
+    for (const [nom, largeur] of [['mobile', 375], ['tablet', 768], ['desktop', 1280]] as const) {
+      await pageCollection.setViewportSize({ width: largeur, height: 900 });
+      await pageCollection.getByTestId('baisse-non-vente').scrollIntoViewIfNeeded();
+      await pageCollection.screenshot({ path: infos.outputPath(`baisse-non-vente-${nom}.png`) });
+    }
+    await champ.fill('100');
+    await expect(champ).toHaveAttribute('aria-invalid', 'true');
+    await expect(pageCollection.getByTestId('baisse-non-vente')).toContainText('la baisse enregistrée reste 20');
+    expect(await lue()).toBe(20);
+    await allerA(pageCollection, 'mise-en-vente');
+    const historique = pageCollection.getByTestId('historique-ventes');
+    await historique.getByRole('button').first().click();
+    await expect(historique).toContainText('−36');
+  });
+
   test('synchro autonome du suivi : santé visible, interrupteur propre et « Forcer » enregistrés', async ({ pageCollection }) => {
     const t = Date.now();
     await pageCollection.evaluate((maintenant) =>

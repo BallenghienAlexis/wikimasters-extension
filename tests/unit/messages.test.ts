@@ -251,6 +251,8 @@ describe('messages : enchère à tendance et résultat « passée » (2026-11-21
     expect(valider({ ...base, idCarteSite: 'site', rarete: 'UR', reductions: 2, prixFixe: false })).toMatchObject({ idCarteSite: 'site', rarete: 'UR', reductions: 2 })
     expect(valider({ ...base, reductions: -1 })).toBeNull()
     expect(valider({ ...base, reductions: 99 })).toBeNull()
+    for (const v of [0, 30, 99]) expect(valider({ ...base, reductions: 1, baisseNonVente: v })).toMatchObject({ baisseNonVente: v })
+    for (const v of [-1, 100, 12.5, '30', null]) expect(valider({ ...base, baisseNonVente: v })).toBeNull()
     expect(valider({ ...base, prixFixe: 'oui' })).toBeNull()
     expect(valider({ ...base, idCarteSite: 3 })).toBeNull()
     expect(valider({ ...base, autre: 1 })).toBeNull()

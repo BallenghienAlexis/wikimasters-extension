@@ -333,6 +333,13 @@ describe('reseau : enchère avec relecture de la tendance (2026-11-21)', () => {
     expect(r).toMatchObject({ classe: 'reussie', prix: 18 })
   })
 
+  it('applique la baisse réglée par le joueur au prix relu', async () => {
+    const f = vi.fn(async (url: string) => (String(url).endsWith('/price-history') ? reponse(200, historique(100)) : reponse(201, JSON.stringify({ auction_id: 'x' }))))
+    const avec = (baisseNonVente: number) => creer(f)({ ...enchereTendance, reductions: 2, baisseNonVente } as Action)
+    expect(await avec(20)).toMatchObject({ classe: 'reussie', prix: 48 })
+    expect(await avec(0)).toMatchObject({ classe: 'reussie', prix: 75 })
+  })
+
   it('prix cible du joueur (prixFixe) ou ordre sans carte du site : aucune relecture', async () => {
     const f = vi.fn(async () => reponse(201, JSON.stringify({ auction_id: 'x' })))
     await creer(f)({ ...enchereTendance, prix: 12, prixFixe: true } as Action)
