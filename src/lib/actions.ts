@@ -76,8 +76,10 @@ export interface ActionEnchere extends ActionBase {
   rarete?: string
   /** Prix choisi à la main par le joueur (prix cible) : jamais recalculé. */
   prixFixe?: boolean
-  /** Nombre de non-ventes de suite : le prix de départ relu est divisé par deux autant de fois (relance automatique). */
+  /** Nombre de non-ventes de suite : le prix de départ relu est baissé autant de fois (relance automatique). */
   reductions?: number
+  /** Baisse à chaque non-vente, en pourcentage entier de 0 à 99 (réglage du joueur) ; absent : 50. */
+  baisseNonVente?: number
   /** Part de la valeur moyenne prise comme prix de départ (réglage du joueur) ; absent : 0,75. */
   coefDepart?: number
   /** Durée de l’enchère en minutes (10, 30, 60, 180, 360 ou 720), choisie selon l’affluence à l’envoi ; absente : 60. */

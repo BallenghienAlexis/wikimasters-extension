@@ -3,7 +3,7 @@
 // aucun secret (jeton, cookie, clé), aucun identifiant d'exemplaire du site, aucun cache ni état de synchro.
 import { aValeurSaisie, analyserStockage, meilleureDescription, meilleurResume, MAX_CARTES, type Carte, type Collection } from './collection';
 import { MAX_EVENEMENTS, validerEvenements, type EvenementVente } from './affluence';
-import { coefValide } from './prixTendance';
+import { coefValide, estBaisseNonVente } from './prixTendance';
 import { fusionnerAmisInitiaux, MODES_ETIQUETTES, modeEtiquettes, plafondDefausse, type Ami, type ModeEtiquettes, type Preferences } from './tri';
 import type { Registre } from './actions';
 import { exporterEtiquettes, fusionnerImportees, lireEtiquettes, modeApresImport, synchroIciPlusRecente, type EtiquettesImportees, type EtiquettesSauvegardees } from './sauvegardeRegistre';
@@ -85,6 +85,7 @@ export function creerSauvegarde(donnees: Donnees, maintenant: Date): Sauvegarde 
       amis: donnees.preferences.amis.map((a) => ({ nom: a.nom, themes: [...a.themes] })),
       ...(donnees.preferences.plafondDefausse === undefined ? {} : { plafondDefausse: donnees.preferences.plafondDefausse }),
       ...(donnees.preferences.coefDepart === undefined ? {} : { coefDepart: donnees.preferences.coefDepart }),
+      ...(donnees.preferences.baisseNonVente === undefined ? {} : { baisseNonVente: donnees.preferences.baisseNonVente }),
       ...(donnees.preferences.modeEtiquettes === undefined ? {} : { modeEtiquettes: donnees.preferences.modeEtiquettes }),
     },
     syncAuto: donnees.syncAuto,
@@ -120,9 +121,10 @@ function lirePrefs(brut: unknown): Preferences | string {
   }
   // Coefficient de départ illisible : ignoré (celui d'ici est gardé), jamais une raison de rejeter la sauvegarde.
   const coef = typeof brut.coefDepart === 'number' && coefValide(brut.coefDepart) === brut.coefDepart ? brut.coefDepart : undefined;
+  const baisse = estBaisseNonVente(brut.baisseNonVente) ? brut.baisseNonVente : undefined;
   // Mode inconnu (fichier d'une version plus récente) : ignoré, le mode d'ici est gardé.
   const mode = (MODES_ETIQUETTES as readonly unknown[]).includes(brut.modeEtiquettes) ? (brut.modeEtiquettes as ModeEtiquettes) : undefined;
-  return { version: 2, mesThemes: [...brut.mesThemes], amis, ...(plafond === undefined ? {} : { plafondDefausse: plafond }), ...(coef === undefined ? {} : { coefDepart: coef }), ...(mode === undefined ? {} : { modeEtiquettes: mode }) };
+  return { version: 2, mesThemes: [...brut.mesThemes], amis, ...(plafond === undefined ? {} : { plafondDefausse: plafond }), ...(coef === undefined ? {} : { coefDepart: coef }), ...(baisse === undefined ? {} : { baisseNonVente: baisse }), ...(mode === undefined ? {} : { modeEtiquettes: mode }) };
 }
 
 export type ResultatLecture = { ok: true; sauvegarde: Sauvegarde } | { ok: false; erreur: string };
@@ -279,9 +281,10 @@ function fusionnerPreferences(locales: Preferences, sauvees: Preferences): Prefe
   const fusion = fusionnerAmisInitiaux(locales, sauvees.amis);
   const plafond = locales.plafondDefausse ?? sauvees.plafondDefausse;
   const coef = locales.coefDepart ?? sauvees.coefDepart;
+  const baisse = locales.baisseNonVente ?? sauvees.baisseNonVente;
   // Mode des étiquettes : celui d'ici s'il a été choisi, sinon celui de la sauvegarde (sans lui, un PC neuf reste « suspendu »).
   const mode = modeApresImport(locales.modeEtiquettes, sauvees.modeEtiquettes === undefined ? undefined : { releveLe: null, mode: sauvees.modeEtiquettes, noms: [], parCarte: {}, refus: {} });
-  return { ...fusion, mesThemes: [...new Set([...locales.mesThemes, ...sauvees.mesThemes])], ...(plafond === undefined ? {} : { plafondDefausse: plafond }), ...(coef === undefined ? {} : { coefDepart: coef }), ...(mode === undefined ? {} : { modeEtiquettes: mode }) };
+  return { ...fusion, mesThemes: [...new Set([...locales.mesThemes, ...sauvees.mesThemes])], ...(plafond === undefined ? {} : { plafondDefausse: plafond }), ...(coef === undefined ? {} : { coefDepart: coef }), ...(baisse === undefined ? {} : { baisseNonVente: baisse }), ...(mode === undefined ? {} : { modeEtiquettes: mode }) };
 }
 
 export type ResultatApplication = { ok: true; donnees: Donnees } | { ok: false; erreur: string };

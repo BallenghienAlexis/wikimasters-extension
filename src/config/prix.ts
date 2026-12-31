@@ -32,6 +32,14 @@ export const COEF_DEPART_MIN = 0.1;
 export const COEF_DEPART_MAX = 0.9;
 
 /**
+ * Baisse du prix de départ à chaque non-vente de suite, en pourcentage entier (Alexis, 2026-12-31 : réglable au lieu de la
+ * division par deux). 50 % redonne exactement l'ancienne règle ; 0 % remet la carte en vente sans baisse.
+ */
+export const BAISSE_NON_VENTE_DEFAUT = 50;
+export const BAISSE_NON_VENTE_MIN = 0;
+export const BAISSE_NON_VENTE_MAX = 99;
+
+/**
  * Plafond de sécurité de l'envoi réel d'une défausse (Alexis, 2026-11-11) : une carte dont la valeur
  * marchande est inconnue ou supérieure à ce plafond n'est jamais défaussée par l'extension, même décidée à la main.
  */

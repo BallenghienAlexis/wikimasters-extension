@@ -10,6 +10,8 @@
  * d’une heure de fin (`end_at`) qui avance d’une relecture à l’autre.
  */
 import { estEntier, estObjet, tronquer } from './valider'
+import { BAISSE_NON_VENTE_DEFAUT, BAISSE_NON_VENTE_MAX } from '../config/prix'
+import { estBaisseNonVente } from './prixTendance'
 import { monteesDe, poidsResultat, type EvenementVente, type PointPrix } from './affluence'
 
 export const VERSION_SUIVI = 1
@@ -78,7 +80,7 @@ export interface SuiviVentes {
   terminees: VenteTerminee[]
   /**
    * Non-ventes de suite par carte (titre → nombre), gardées d’une lecture à l’autre (Alexis, 2026-11-17) : le prix de
-   * départ de la prochaine relance est divisé par deux autant de fois. Une vente remet le compte à zéro.
+   * départ de la prochaine relance est baissé d’autant de fois le pourcentage réglé (50 % par défaut). Une vente remet le compte à zéro.
    */
   nonVentes?: Record<string, number>
   /** Identifiants des enchères terminées déjà comptées (200 au plus) ; absent : jamais lu, l’historique existant n’est pas compté. */
@@ -202,11 +204,22 @@ export const PRIX_DEPART_PLANCHER = 1
 const MAX_FINS_VUES = 200
 const MAX_NON_VENTES = 500
 
-/** Prix de départ divisé par deux autant de fois que la carte est restée non vendue, jamais sous le plancher. */
-export function prixDepartAjuste(base: number, nonVentes: number): number {
+/** Part du prix gardée après `nonVentes` non-ventes de suite (baisse invalide : 50 %). */
+const partGardee = (nonVentes: number, baisse: number): number =>
+  ((100 - (estBaisseNonVente(baisse) ? baisse : BAISSE_NON_VENTE_DEFAUT)) / 100) ** Math.min(nonVentes, 30)
+
+/**
+ * Prix de départ baissé de `baisse` % à chaque non-vente de suite (baisses composées), arrondi par défaut une seule fois,
+ * jamais sous le plancher. À 50 % : l'ancienne division par deux. L'epsilon évite de perdre 1 sur un produit exact (100 × 0,7²).
+ */
+export function prixDepartAjuste(base: number, nonVentes: number, baisse: number = BAISSE_NON_VENTE_DEFAUT): number {
   if (!Number.isFinite(base) || base <= PRIX_DEPART_PLANCHER || nonVentes <= 0) return base
-  return Math.max(PRIX_DEPART_PLANCHER, Math.floor(base / 2 ** Math.min(nonVentes, 30)))
+  return Math.max(PRIX_DEPART_PLANCHER, Math.floor(base * partGardee(nonVentes, baisse) + 1e-6))
 }
+
+/** Baisse cumulée affichée, en pourcentage entier (99 au plus : le prix ne tombe jamais à zéro). */
+export const baisseCumulee = (nonVentes: number, baisse: number): number =>
+  Math.min(BAISSE_NON_VENTE_MAX, Math.round((1 - partGardee(nonVentes, baisse)) * 100))
 
 /** Compte des non-ventes de suite pour une carte (0 si aucune). */
 export const nonVentesDe = (suivi: Pick<SuiviVentes, 'nonVentes'>, cle: string): number =>

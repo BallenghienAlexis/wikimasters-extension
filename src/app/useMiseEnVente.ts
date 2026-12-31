@@ -3,6 +3,7 @@ import {
   chargerEcartesVentes,
   chargerEtatSuiviVentes,
   chargerJournal,
+  chargerPreferences,
   chargerLancementsVentes,
   chargerRelanceVentes,
   chargerEncheres10Min,
@@ -27,6 +28,7 @@ import {
   type EtatSuiviVentes,
   type StatutRelanceVentes,
 } from '../lib/stockage';
+import { baisseNonVente as baisseReglee, preferencesParDefaut } from '../lib/tri';
 import { cleVuCarte, clePasserCarte, purgerEcartes, suiviVide, type LancementVente, type SuiviVentes } from '../lib/ventes';
 
 export interface LotJournal {
@@ -44,6 +46,8 @@ export interface EtatMiseEnVente {
   /** Mode « enchères à 10 min » : toute enchère lancée par l’extension dure 10 min, sans étude d’affluence (Alexis, 2026-12-24). */
   encheres10Min: boolean;
   basculerEncheres10Min: (actif: boolean) => void;
+  /** Baisse du prix de départ à chaque non-vente, en % (réglée dans Réglages ; relue à l’ouverture de l’onglet). */
+  baisseNonVente: number;
   statut: StatutRelanceVentes | null;
   /** Synchro autonome du suivi : interrupteur, état de santé et bouton « Forcer » propres (indépendants de la synchro globale). */
   suiviActif: boolean;
@@ -69,6 +73,7 @@ export function useMiseEnVente(): EtatMiseEnVente {
   const [ecartes, setEcartes] = useState<Record<string, number>>({});
   const [relance, setRelance] = useState(false);
   const [encheres10Min, setEncheres10Min] = useState(false);
+  const [baisseNonVente, setBaisseNonVente] = useState(() => baisseReglee(preferencesParDefaut()));
   const [statut, setStatut] = useState<StatutRelanceVentes | null>(null);
   const [suiviActif, setSuiviActif] = useState(true);
   const [etatSuivi, setEtatSuivi] = useState<EtatSuiviVentes | null>(null);
@@ -88,14 +93,16 @@ export function useMiseEnVente(): EtatMiseEnVente {
         chargerEtatSuiviVentes(),
         chargerJournal().catch(() => []),
         chargerEncheres10Min(),
+        chargerPreferences().catch(preferencesParDefaut),
       ])
-        .then(([s, l, e, r, st, sa, es, j, dix]) => {
+        .then(([s, l, e, r, st, sa, es, j, dix, prefs]) => {
           if (!actif) return;
           setSuivi(s);
           setLancements(l);
           setEcartes(e);
           setRelance(r);
           setEncheres10Min(dix);
+          setBaisseNonVente(baisseReglee(prefs));
           setStatut(st);
           setSuiviActif(sa);
           setEtatSuivi(es);
@@ -137,6 +144,7 @@ export function useMiseEnVente(): EtatMiseEnVente {
     ecartes,
     relance,
     encheres10Min,
+    baisseNonVente,
     statut,
     suiviActif,
     etatSuivi,
