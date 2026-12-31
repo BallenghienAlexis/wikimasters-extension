@@ -1,12 +1,13 @@
 import React from 'react';
 import { enregistrerAffichage } from '../lib/stockage';
-import { coefDepart, modeEtiquettes, plafondDefausse } from '../lib/tri';
+import { baisseNonVente, coefDepart, modeEtiquettes, plafondDefausse } from '../lib/tri';
 import { copieDesEtiquettes } from '../lib/sauvegardeEtiquettes';
 import type { Donnees } from '../lib/sauvegarde';
 import ClassementIA from './ClassementIA';
 import EtiquettesPreexistantes from './EtiquettesPreexistantes';
 import ModeEtiquettes from './ModeEtiquettes';
 import PlafondDefausse from './PlafondDefausse';
+import BaisseNonVente from './BaisseNonVente';
 import CoefficientDepart from './CoefficientDepart';
 import { lancerSuppressionEtiquettes } from './pilotageLots';
 import ReinitialisationGlobale from './ReinitialisationGlobale';
@@ -93,6 +94,17 @@ const OngletReglages: React.FC<Props> = ({ donnees, onImportee, synchroPc }) => 
           />
         ) : (
           <p className="py-2 text-sm text-muted">Le prix de départ se règle une fois les préférences lues.</p>
+        )}
+      </SectionRepliable>
+
+      <SectionRepliable id="reglage-baisse-non-vente" titre="Baisse après une non-vente" resume={`${baisseNonVente(preferences)}${NB}% à chaque non-vente`}>
+        {preferencesLues ? (
+          <BaisseNonVente
+            baisse={baisseNonVente(preferences)}
+            onChange={(valeur) => enregistrerLesPreferences({ ...preferences, baisseNonVente: valeur }, 'Enregistrement de la baisse impossible.')}
+          />
+        ) : (
+          <p className="py-2 text-sm text-muted">La baisse se règle une fois les préférences lues.</p>
         )}
       </SectionRepliable>
 

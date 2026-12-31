@@ -7,6 +7,7 @@ import {
   formaterDecompte,
   nombreRelances,
   nonVentesDe,
+  baisseCumulee,
   cleNonVente,
   PRIX_DEPART_PLANCHER,
   origineDe,
@@ -227,7 +228,7 @@ const OngletMiseEnVente: React.FC = () => {
             <table className="w-full border-collapse text-left">
               <thead>
                 <tr className="text-sm text-muted">
-                  {['Carte', 'Résultat', 'Origine', 'Départ', 'Prix final', 'Relances de la carte', 'Non-ventes de suite', 'Division du prochain départ (état actuel de la carte)'].map((c) => (
+                  {['Carte', 'Résultat', 'Origine', 'Départ', 'Prix final', 'Relances de la carte', 'Non-ventes de suite', 'Baisse du prochain départ (état actuel de la carte)'].map((c) => (
                     <th key={c} scope="col" className="px-2 py-1 font-normal">
                       {c}
                     </th>
@@ -247,7 +248,7 @@ const OngletMiseEnVente: React.FC = () => {
                       <td className="px-2 py-2">{v.prixFinal ?? '–'}</td>
                       <td className="px-2 py-2">{nombreRelances(lancements, v.titre)}</td>
                       <td className="px-2 py-2">{nv}</td>
-                      <td className="px-2 py-2">{nv > 0 ? `÷${2 ** nv}` : '–'}</td>
+                      <td className="px-2 py-2">{nv > 0 && e.baisseNonVente > 0 ? `−${baisseCumulee(nv, e.baisseNonVente)}\u00a0%` : '–'}</td>
                     </tr>
                   );
                 })}
@@ -256,7 +257,7 @@ const OngletMiseEnVente: React.FC = () => {
           </div>
         )}
         <p className="mt-2 text-sm text-muted">
-          Une enchère non vendue est gardée en mémoire : à chaque non-vente de suite, le prix de départ de sa prochaine relance est divisé par deux (1re = ÷2, 2e = ÷4…), jamais sous {PRIX_DEPART_PLANCHER} (plus petit prix observé). Une vente remet le compte à zéro. Les non-ventes antérieures à cette fonction ne sont pas comptées.
+          Une enchère non vendue est gardée en mémoire : à chaque non-vente de suite, le prix de départ de sa prochaine relance baisse de {e.baisseNonVente}{'\u00a0'}% (pourcentage à choisir dans Réglages, «{'\u00a0'}Baisse après une non-vente{'\u00a0'}»), jamais sous {PRIX_DEPART_PLANCHER} (plus petit prix observé). Une vente remet le compte à zéro. Les non-ventes antérieures à cette fonction ne sont pas comptées.
         </p>
       </SectionRepliable>
 

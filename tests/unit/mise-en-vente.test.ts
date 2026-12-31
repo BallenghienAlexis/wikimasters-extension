@@ -18,6 +18,7 @@ import {
   fusionnerSuivi,
   nonVentesDe,
   PRIX_DEPART_PLANCHER,
+  baisseCumulee,
   prixDepartAjuste,
   origineDe,
   prolongations,
@@ -165,6 +166,27 @@ describe('non-ventes et prix de départ divisé par deux', () => {
     expect(prixDepartAjuste(40, 2)).toBe(10)
     expect(prixDepartAjuste(40, 9)).toBe(PRIX_DEPART_PLANCHER)
     expect(prixDepartAjuste(1, 3)).toBe(1)
+  })
+
+  it('baisse réglable : pourcentage appliqué à chaque non-vente, arrondi par défaut, plancher de 1', () => {
+    expect(prixDepartAjuste(100, 1, 30)).toBe(70)
+    expect(prixDepartAjuste(100, 2, 30)).toBe(49)
+    expect(prixDepartAjuste(100, 3, 30)).toBe(34)
+    expect(prixDepartAjuste(75, 1, 10)).toBe(67)
+    expect(prixDepartAjuste(100, 5, 0)).toBe(100)
+    expect(prixDepartAjuste(50, 1, 99)).toBe(PRIX_DEPART_PLANCHER)
+  })
+
+  it('50 % donne exactement l’ancienne division par deux', () => {
+    for (let base = 1; base <= 300; base++) for (let n = 0; n <= 12; n++) expect(prixDepartAjuste(base, n, 50)).toBe(n === 0 ? base : Math.max(1, Math.floor(base / 2 ** n)))
+  })
+
+  it('baisse invalide : 50 % ; baisse cumulée affichée sans jamais atteindre 100 %', () => {
+    for (const p of [-1, 100, 12.5, Number.NaN]) expect(prixDepartAjuste(40, 1, p)).toBe(20)
+    expect(baisseCumulee(2, 50)).toBe(75)
+    expect(baisseCumulee(2, 30)).toBe(51)
+    expect(baisseCumulee(3, 0)).toBe(0)
+    expect(baisseCumulee(20, 50)).toBe(99)
   })
 
   it('ne compte pas l’historique existant à la première lecture, puis compte les nouvelles fins une seule fois', () => {

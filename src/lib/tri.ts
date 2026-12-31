@@ -1,8 +1,8 @@
 // Préférences du joueur (amis et thèmes). L'assistant de tri et les statuts ont été retirés le 2026-11-14 :
 // les étiquettes du site et les favoris font foi.
-import { coefValide, prixDepartSelonTendance } from './prixTendance';
+import { coefValide, estBaisseNonVente, prixDepartSelonTendance } from './prixTendance';
 import type { TendancePrix } from './lectureApi';
-import { PLAFOND_DEFAUSSE_MAX, PLAFOND_DEFAUSSE_MIN, PLAFOND_VALEUR_DEFAUSSE } from '../config/prix';
+import { BAISSE_NON_VENTE_DEFAUT, PLAFOND_DEFAUSSE_MAX, PLAFOND_DEFAUSSE_MIN, PLAFOND_VALEUR_DEFAUSSE } from '../config/prix';
 import type { Carte } from './collection';
 import { estFavori, normaliser } from './collection';
 import { parentsDe, THEME_AUTRES, themesDeCarte } from './themes';
@@ -33,6 +33,8 @@ export interface Preferences {
   plafondDefausse?: number;
   /** Part de la valeur moyenne prise comme prix de départ (0,1 à 0,9) ; absent : 0,75 (Alexis, 2026-12-07). */
   coefDepart?: number;
+  /** Baisse du prix de départ à chaque non-vente, en pourcentage entier (0 à 99) ; absent : 50 (Alexis, 2026-12-31). */
+  baisseNonVente?: number;
   /** Mode des étiquettes ; absent : `suspendre` (la pose reste coupée tant que le joueur ne la rétablit pas). */
   modeEtiquettes?: ModeEtiquettes;
 }
@@ -52,6 +54,11 @@ export function plafondDefausse(preferences: Pick<Preferences, 'plafondDefausse'
 /** Coefficient de départ effectif : la valeur réglée si elle est valide, sinon 0,75. */
 export function coefDepart(preferences: Pick<Preferences, 'coefDepart'>): number {
   return coefValide(preferences.coefDepart);
+}
+
+/** Baisse effective après une non-vente : la valeur réglée si elle est valide, sinon 50 %. */
+export function baisseNonVente(preferences: Pick<Preferences, 'baisseNonVente'>): number {
+  return estBaisseNonVente(preferences.baisseNonVente) ? preferences.baisseNonVente : BAISSE_NON_VENTE_DEFAUT;
 }
 
 export const preferencesParDefaut = (): Preferences => ({ version: 2, mesThemes: [], amis: [] });
@@ -102,7 +109,7 @@ const estListeTextes = (v: unknown): v is string[] => Array.isArray(v) && v.ever
 // Valide des préférences stockées ; retourne les valeurs par défaut si elles sont illisibles.
 export function lirePreferences(brut: unknown): Preferences {
   if (typeof brut !== 'object' || brut === null) return preferencesParDefaut();
-  const { version, mesThemes, amis, plafondDefausse: plafond, modeEtiquettes: mode, coefDepart: coef } = brut as Partial<Preferences>;
+  const { version, mesThemes, amis, plafondDefausse: plafond, modeEtiquettes: mode, coefDepart: coef, baisseNonVente: baisse } = brut as Partial<Preferences>;
   const amisValides =
     Array.isArray(amis) && amis.every((a) => typeof a === 'object' && a !== null && typeof a.nom === 'string' && estListeTextes(a.themes));
   if (version !== 2 || !estListeTextes(mesThemes) || !amisValides) return preferencesParDefaut();
@@ -114,7 +121,8 @@ export function lirePreferences(brut: unknown): Preferences {
   const base: Preferences = { version, mesThemes, amis: amisLus };
   const avecPlafond: Preferences = typeof plafond === 'number' && plafondDefausse({ plafondDefausse: plafond }) === plafond ? { ...base, plafondDefausse: plafond } : base;
   const avecCoef: Preferences = typeof coef === 'number' && coefValide(coef) === coef ? { ...avecPlafond, coefDepart: coef } : avecPlafond;
-  return mode !== undefined && MODES_ETIQUETTES.includes(mode) ? { ...avecCoef, modeEtiquettes: mode } : avecCoef;
+  const avecBaisse: Preferences = estBaisseNonVente(baisse) ? { ...avecCoef, baisseNonVente: baisse } : avecCoef;
+  return mode !== undefined && MODES_ETIQUETTES.includes(mode) ? { ...avecBaisse, modeEtiquettes: mode } : avecBaisse;
 }
 
 const cleAmi = (nom: string): string => normaliser(nom.trim());

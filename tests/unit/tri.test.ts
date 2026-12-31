@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Carte } from '../../src/lib/collection';
 import { themesDeCarte } from '../../src/lib/themes';
-import { amisConcernes, fusionnerAmisInitiaux, lirePreferences, MAX_THEMES_QUITTES, noterThemesQuittes, plafondDefausse, preferencesParDefaut, prixDepart, themesAimesDesFavoris, valeurDeCarte, type Preferences } from '../../src/lib/tri';
+import { amisConcernes, baisseNonVente, fusionnerAmisInitiaux, lirePreferences, MAX_THEMES_QUITTES, noterThemesQuittes, plafondDefausse, preferencesParDefaut, prixDepart, themesAimesDesFavoris, valeurDeCarte, type Preferences } from '../../src/lib/tri';
 
 const carte = (surcharge: Partial<Carte> = {}): Carte => ({
   id: 'c1',
@@ -44,6 +44,19 @@ describe('prixDepart', () => {
 });
 
 describe('plafond de défausse réglable', () => {
+  it('baisseNonVente : entier de 0 à 99, sinon 50, à la lecture comme à l’usage', () => {
+    expect(baisseNonVente(prefs())).toBe(50)
+    const base = { version: 2, mesThemes: [], amis: [] }
+    for (const v of [0, 25, 99]) {
+      expect(baisseNonVente(prefs({ baisseNonVente: v }))).toBe(v)
+      expect(lirePreferences({ ...base, baisseNonVente: v }).baisseNonVente).toBe(v)
+    }
+    for (const v of [-1, 100, 2.5, Number.NaN, '30']) {
+      expect(baisseNonVente({ baisseNonVente: v as number })).toBe(50)
+      expect(lirePreferences({ ...base, baisseNonVente: v }).baisseNonVente).toBeUndefined()
+    }
+  })
+
   it('plafondDefausse : valeur réglée valide, sinon 5', () => {
     expect(plafondDefausse(prefs())).toBe(5)
     expect(plafondDefausse(prefs({ plafondDefausse: 12 }))).toBe(12)

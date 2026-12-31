@@ -278,6 +278,15 @@ describe('cycle de suivi des mises en vente', () => {
     expect(n.etat.ordres[0]).toMatchObject({ type: 'enchere', prix: Math.max(1, Math.floor(normal / 4)) })
     expect(n.etat.lancements[0]?.prix).toBe(Math.max(1, Math.floor(normal / 4)))
   })
+  it('relance : la baisse réglée par le joueur remplace la division par deux et part avec l’ordre', async () => {
+    const m = monde({ reponses: [ok([])], relance: true })
+    await m.suivi.cycle()
+    const normal = (m.etat.ordres[0] as { prix: number }).prix
+    const n = monde({ reponses: [ok([])], relance: true, preferences: { ...preferencesParDefaut(), baisseNonVente: 10 } })
+    n.etat.suivi = { ...suiviVide(), nonVentes: { 'C|Berger allemand': 1 }, finsVues: [] }
+    await n.suivi.cycle()
+    expect(n.etat.ordres[0]).toMatchObject({ type: 'enchere', prix: Math.max(1, Math.floor(normal * 0.9)), reductions: 1, baisseNonVente: 10 })
+  })
   it('relance : l’ordre porte la carte du site, la rareté et les non-ventes pour relire la tendance avant l’envoi', async () => {
     const etat = { ...etatInitial(), cardIds: { c: 'card-site-c' }, prix: { c: { valeur: 100, releveLe: T0, tendance: { variationPct: 40, min4: 10, max4: 300, ventes4: 12 } } } }
     const m = monde({ reponses: [ok([])], relance: true, etat })

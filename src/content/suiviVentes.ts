@@ -21,7 +21,7 @@ import type { AvecVerrouRequete } from '../lib/verrouRequete';
 import type { TendancePrix } from '../lib/lectureApi';
 import { choisirProchaineEnchere } from '../lib/relanceVentes';
 import { ETAT_SUIVI_INITIAL, type EtatSuiviVentes, type StatutRelanceVentes } from '../lib/stockage';
-import type { Preferences } from '../lib/tri';
+import { baisseNonVente, type Preferences } from '../lib/tri';
 import {
   DELAI_NORMAL_MS,
   PAS_ATTENTE_MS,
@@ -238,7 +238,8 @@ export function creerSuiviVentes(deps: DependancesSuiviVentes): SuiviVentesAuto 
       ...(prefere !== undefined ? { seulementExemplaire: prefere } : {}),
     });
     if (choix === null) return { etat: 'rien' };
-    // Non vendue : prix de départ divisé par deux autant de fois que la carte est restée sans vente (Alexis, 2026-11-17).
+    // Non vendue : prix de départ baissé du pourcentage réglé (50 % par défaut) autant de fois que la carte est restée sans vente
+    // (Alexis, 2026-11-17, réglable depuis le 2026-12-31).
     const rarete = collection.cartes.find((c) => c.id === choix.action.idCarte)?.rarete ?? '';
     const nonVentes = nonVentesDe(suivi, cleNonVente(rarete, choix.titre));
     // Durée selon l’affluence à l’instant de l’envoi (Alexis, 2026-11-24) : 1 h en heure forte, plus longue en zone creuse ;
@@ -246,8 +247,11 @@ export function creerSuiviVentes(deps: DependancesSuiviVentes): SuiviVentesAuto 
     const force10Min = (await deps.encheres10Min?.().catch(() => false)) ?? false;
     const dureeMinutes = dureeEnchereSelonMode(force10Min, maintenant, evenementsAffluence);
     choix.action = { ...choix.action, dureeMinutes };
-    // La division est aussi portée par l'ordre (`reductions`) : le prix de base est relu juste avant l'envoi (tendance du marché).
-    if (nonVentes > 0) choix.action = { ...choix.action, prix: prixDepartAjuste(choix.action.prix, nonVentes), reductions: nonVentes };
+    // La baisse est aussi portée par l'ordre (`reductions`, `baisseNonVente`) : le prix de base est relu juste avant l'envoi (tendance du marché).
+    if (nonVentes > 0) {
+      const baisse = baisseNonVente(preferences);
+      choix.action = { ...choix.action, prix: prixDepartAjuste(choix.action.prix, nonVentes, baisse), reductions: nonVentes, baisseNonVente: baisse };
+    }
 
     // Les essais déjà faits sur cette carte survivent à un rechargement de l’onglet (lus dans le statut enregistré).
     if (stocke?.carte?.idExemplaire === choix.action.idExemplaire && stocke.carte.essais > echecsEcriture) {
@@ -363,7 +367,7 @@ export function creerSuiviVentes(deps: DependancesSuiviVentes): SuiviVentesAuto 
    * File de traitement des fins d’enchère (Alexis, 2026-11-17 : « quand le décompte est terminé, vérifier si elle a été vendue »).
    * Chaque fin lue dans l’historique du site (statut explicite : vendue, non vendue, annulée) est traitée une fois, la plus ancienne
    * d’abord, chacune sous le verrou de requête : vendue ou annulée, la place libérée va à la prochaine carte de la règle ; non
-   * vendue, le même exemplaire est retenté (prix de départ ÷2 de plus, `nonVentes`), sinon la prochaine carte. Plusieurs fins
+   * vendue, le même exemplaire est retenté (prix de départ baissé une fois de plus, `nonVentes`), sinon la prochaine carte. Plusieurs fins
    * simultanées donnent plusieurs mises en vente dans la même passe, dans la limite des places libres. Un identifiant ne sort de la
    * file qu’une fois traité : une attente, un 401/429, un 409 ou un échec le laissent en place pour le passage suivant.
    */

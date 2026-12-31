@@ -3,13 +3,17 @@
  * aucun accès à `chrome.*`. La tendance vient de `price-history` (voir `lectureApi.ts`) et est relue juste avant chaque mise
  * en vente par `reseau.ts` ; l'aperçu d'un lot n'en donne qu'une estimation fondée sur la dernière tendance mémorisée.
  */
-import { COEF_DEPART_MAX, COEF_DEPART_MIN, REGLE_PRIX } from '../config/prix'
+import { BAISSE_NON_VENTE_MAX, BAISSE_NON_VENTE_MIN, COEF_DEPART_MAX, COEF_DEPART_MIN, REGLE_PRIX } from '../config/prix'
 import type { TendancePrix } from './lectureApi'
 
 /** Coefficient réglé s’il est valide, sinon celui par défaut (75 %). */
 export function coefValide(c: unknown): number {
   return typeof c === 'number' && Number.isFinite(c) && c >= COEF_DEPART_MIN && c <= COEF_DEPART_MAX ? c : REGLE_PRIX.coefDepart
 }
+
+/** Vrai pour une baisse réglable valide : pourcentage entier de 0 à 99 (`prixDepartAjuste`, `ventes.ts`). */
+export const estBaisseNonVente = (v: unknown): v is number =>
+  typeof v === 'number' && Number.isInteger(v) && v >= BAISSE_NON_VENTE_MIN && v <= BAISSE_NON_VENTE_MAX
 
 export type MotifPrix = 'normal' | 'hausse' | 'baisse' | 'peu-de-ventes'
 
