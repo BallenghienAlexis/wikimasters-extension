@@ -33,3 +33,8 @@
 ## À reprendre (2026-12-28, PR #280, relance bloquée sur « limite d’enchères »)
 
 - `src/content/suiviVentes.ts` (branche `resultat.classe === 'passee'` de `relancerUne`) : une carte « passée » (prix du marché introuvable à la relecture `price-history`) ne compte pas dans `refusSuite`. Si beaucoup de cartes éligibles n’ont pas de prix, un passage peut enchaîner jusqu’à 12 relectures `price-history` (0,2 s plus gigue entre deux, sous le verrou), puis recommencer 10 s plus tard ; total borné car chaque carte est écartée un jour. Piste : faire compter les cartes passées dans une attente progressive à partir de 3 de suite.
+
+## À reprendre (2026-12-31, PR #283, baisse réglable après une non-vente)
+
+- `src/app/BaisseNonVente.tsx` et `src/app/CoefficientDepart.tsx` (`onChange`) : chaque frappe valide est enregistrée, donc « 80 » passe un instant par « 8 » ; une relance partant à cet instant utiliserait 8 %. Enregistrer à la sortie du champ ou à Entrée, pour les deux réglages. La saisie n’est pas non plus resynchronisée si le réglage change ailleurs.
+- `src/app/useMiseEnVente.ts` : la baisse affichée est relue à l’ouverture de l’onglet, pas quand la clé `preferences` change (affichage seul, la relance relit toujours le réglage).
